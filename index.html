@@ -488,6 +488,58 @@
       margin-bottom: 10px;
     }
 
+    .day-entries {
+      flex-basis: 100%;
+      border-top: 1px solid #eee;
+      margin-top: 4px;
+      padding-top: 6px;
+    }
+
+    .entry-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 0;
+      border-bottom: 1px solid #f3f3f3;
+      font-size: 14px;
+    }
+
+    .entry-line:last-child {
+      border-bottom: 0;
+    }
+
+    .entry-line .small {
+      display: block;
+      margin-top: 2px;
+    }
+
+    .entry-tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: #888;
+      margin-right: 6px;
+    }
+
+    .day-row .remove-button,
+    .day-row .link-button {
+      padding: 4px 6px;
+    }
+
+    .link-button {
+      background: none;
+      color: #444;
+      font-size: 14px;
+    }
+
+    .delete-confirm {
+      white-space: nowrap;
+      font-size: 14px;
+      color: #b42318;
+    }
+
     .day-row.empty {
       background: #fafafa;
     }
@@ -3169,6 +3221,8 @@
 
     const container = byId("recentDays");
 
+    entryList = [];
+
     const foodByDate = groupByDate(foods);
     const workoutByDate = groupByDate(workouts);
     const wellnessByDate = groupByDate(wellness);
@@ -3240,18 +3294,209 @@
         parts.push(formatNumber(wellnessDay.water) + " L water");
       }
 
+      const open = openDays.has(date);
+
       html += `
         <div class="day-row">
           <div>
             <div class="day-date">${label}</div>
             <div class="small">${parts.join(" · ") || "Check-in logged"}</div>
           </div>
+          <button
+            type="button"
+            class="secondary-button"
+            onclick="toggleDayEntries('${date}')"
+          >
+            ${open ? "Hide entries" : "See entries"}
+          </button>
+          ${open ? dayEntriesHtml(date, dayFoods, dayWorkouts, dayWellness) : ""}
         </div>
       `;
 
     });
 
     container.innerHTML = html;
+
+  }
+
+
+  /*
+   * ---------------------------------------------
+   * ENTRIES + DELETE
+   * ---------------------------------------------
+   */
+
+  const openDays = new Set();
+  let entryList = [];
+  let confirmingEntry = null;
+
+
+  function toggleDayEntries(date) {
+
+    if (openDays.has(date)) {
+      openDays.delete(date);
+    } else {
+      openDays.add(date);
+    }
+
+    confirmingEntry = null;
+    renderDashboard(dashboardData);
+
+  }
+
+
+  function entryButton(entry) {
+
+    // Older Apps Script versions don't send row numbers.
+    if (!entry.row) return "";
+
+    const index = entryList.push(entry) - 1;
+
+    if (confirmingEntry && confirmingEntry.type === entry.type && confirmingEntry.row === entry.row) {
+      return `
+        <span class="delete-confirm">
+          Delete?
+          <button type="button" class="remove-button" onclick="deleteEntry(${index})">Yes</button>
+          <button type="button" class="link-button" onclick="cancelDelete()">No</button>
+        </span>
+      `;
+    }
+
+    return `<button type="button" class="remove-button" onclick="askDelete(${index})">Delete</button>`;
+
+  }
+
+
+  function dayEntriesHtml(date, foods, workouts, wellness) {
+
+    let html = `<div class="day-entries">`;
+
+    foods.forEach(function(row) {
+
+      const name = String(rowValue(row, ["Food Item", "Food", "Item"]) || "Food").trim();
+      const meal = String(rowValue(row, ["Meal Type", "Meal"]) || "").trim();
+
+      html += `
+        <div class="entry-line">
+          <div>
+            ${meal ? `<span class="entry-tag">${escapeHtml(mealLabel(meal))}</span>` : ""}
+            <strong>${escapeHtml(name)}</strong>
+            <span class="small">${formatNumber(Math.round(Number(row["Calories"]) || 0))} kcal · ${formatNumber(Number(row["Protein"]) || 0)} g protein</span>
+          </div>
+          ${entryButton({ type: "food", row: row._row, date: date, name: name })}
+        </div>
+      `;
+
+    });
+
+    workouts.forEach(function(row) {
+
+      const name = String(row["Exercise"] || "Workout").trim();
+      const details = [];
+      const reps = Number(rowValue(row, ["Reps Completed", "Reps"]));
+      const minutes = Number(row["Duration Mins"]);
+
+      if (reps > 0) details.push(formatNumber(reps) + " reps");
+      if (minutes > 0) details.push(formatNumber(minutes) + " min");
+
+      html += `
+        <div class="entry-line">
+          <div>
+            <span class="entry-tag">Workout</span>
+            <strong>${escapeHtml(name)}</strong>
+            ${details.length ? `<span class="small">${details.join(" · ")}</span>` : ""}
+          </div>
+          ${entryButton({ type: "workout", row: row._row, date: date, name: name })}
+        </div>
+      `;
+
+    });
+
+    wellness.forEach(function(row) {
+
+      const items = [
+        ["Weight", " kg"], ["Water", " L"], ["Sleep", " h sleep"], ["Steps", " steps"],
+        ["Mood", "/10 mood"], ["Energy", "/10 energy"]
+      ]
+        .filter(item => wellnessValue(row[item[0]]) !== null)
+        .map(item => (item[0] === "Weight" || item[0] === "Water" ? item[0] + " " : "") + formatNumber(row[item[0]]) + item[1]);
+
+      html += `
+        <div class="entry-line">
+          <div>
+            <span class="entry-tag">Check-in</span>
+            <span>${escapeHtml(items.join(" · ") || String(row["Notes"] || "Check-in"))}</span>
+          </div>
+          ${entryButton({ type: "wellness", row: row._row, date: date, name: "" })}
+        </div>
+      `;
+
+    });
+
+    html += `</div>`;
+
+    return html;
+
+  }
+
+
+  function askDelete(index) {
+
+    confirmingEntry = entryList[index];
+    renderDashboard(dashboardData);
+
+  }
+
+
+  function cancelDelete() {
+
+    confirmingEntry = null;
+    renderDashboard(dashboardData);
+
+  }
+
+
+  async function deleteEntry(index) {
+
+    const entry = entryList[index];
+    const userId = byId("userId").value.trim();
+
+    if (!entry || !userId) return;
+
+    showStatus("Deleting...");
+
+    try {
+
+      const response = await fetch("/api/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: userId,
+          type: entry.type,
+          row: entry.row,
+          date: entry.date,
+          name: entry.name
+        })
+      });
+
+      const data = await readJson(response);
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || "Could not delete that entry.");
+      }
+
+      showStatus("Deleted.", true, 3000);
+
+    } catch (error) {
+
+      showStatus(error.message || "Could not delete that entry.");
+
+    }
+
+    confirmingEntry = null;
+
+    // Row numbers shift after a delete, so always reload fresh data.
+    await loadDashboard({ quiet: true });
 
   }
 
