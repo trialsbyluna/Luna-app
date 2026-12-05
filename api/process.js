@@ -6,7 +6,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { userId, note, date, checkin } = req.body || {};
+    const { userId, note, date, checkin, mode, entries } = req.body || {};
 
     if (!process.env.GOOGLE_SHEETS_WEBHOOK_URL) {
       return res.status(500).json({
@@ -45,6 +45,34 @@ export default async function handler(req, res) {
       return saveQuickCheckin(res, userId, today, checkin);
     }
 
+    // -----------------------------------------
+    // CONFIRMED SAVE
+    // The app has already shown the person what Luna
+    // understood, and they may have edited or removed
+    // items. Save exactly that, without asking Gemini again.
+    // -----------------------------------------
+
+    if (mode === "save") {
+
+      if (!entries || typeof entries !== "object") {
+        return res.status(400).json({
+          error: "Nothing to save. Please log your entry again."
+        });
+      }
+
+      const foods = normalizeFoods(entries.foods);
+      const workouts = normalizeWorkouts(entries.workouts);
+      const wellness = normalizeWellness(entries.wellness);
+
+      if (!foods.length && !workouts.length && !wellness.length) {
+        return res.status(400).json({
+          error: "Everything was removed, so there is nothing to save."
+        });
+      }
+
+      return saveEntries(res, userId, today, "confirmed", foods, workouts, wellness);
+    }
+
     if (!note || !note.trim()) {
       return res.status(400).json({
         error: "Please enter what happened."
@@ -74,7 +102,8 @@ GENERAL RULES:
 - Extract every explicitly described workout activity.
 - Extract wellness information that is explicitly mentioned.
 - Do not invent events.
-- Do not invent quantities, repetitions, weights, distances, speeds, durations, sleep, water, mood, etc.
+- Do not invent repetitions, weights, distances, speeds, durations, sleep, water, mood, etc.
+- Food portions are the one exception: if no amount is given, assume one normal home serving (see PORTIONS below).
 - Nutrition values may be estimated using common nutritional averages.
 - Preserve useful food-specific details.
 - Preserve useful workout-specific details.
@@ -90,10 +119,12 @@ dishes and gym terms. Examples:
 "rajma chawal" may appear as "rage ma chawal"
 "chapati" may appear as "cha party"
 "paneer" may appear as "panir" or "pan ear"
+"go ju", "gojo", "gotchu" => gojju
+"saru" => saaru, "pallya" => palya, "bisi bela bath" may appear as "bisi bella bath"
 "dead lift" => deadlift
 "lat pull down" => lat pulldown
 
-Only correct when the intended word is clear. Never invent foods or exercises.
+Only correct when the intended word is clear. Never invent foods or exercises that were not mentioned.
 
 -----------------------------------------
 FOOD
@@ -104,12 +135,15 @@ For every food item return:
 meal_time
 meal_type
 food_item
+portion
 quantity_grams
 calories
 protein
 carbs
 fat
 fiber
+estimated
+similar_to
 notes
 
 MEAL TIME VS MEAL TYPE:
@@ -170,6 +204,38 @@ For example:
 - fish has 0 g dietary fiber
 
 7. If no food exists, foods must be [].
+
+8. NEVER DROP A FOOD THE USER MENTIONED.
+Many users eat regional Indian home food (Karnataka, Tamil, Andhra, Kerala, Gujarati,
+Bengali, Marathi, Punjabi, etc.). If you are not fully sure of a dish, it is still food:
+log it with your best estimate based on the closest similar dish.
+
+- Set estimated = true and similar_to = the closest well-known dish.
+- Set estimated = false and similar_to = "" for common foods you know well
+  (idli, dosa, roti, dal, rice, eggs, paneer, chicken, fruit, etc.).
+
+Examples:
+"tomato gojju" => food_item "Tomato gojju", estimated true, similar_to "tamarind-tomato curry like thin sambar"
+"bassaru" => estimated true, similar_to "dal rasam with greens"
+"menthya soppu palya" => estimated true, similar_to "dry vegetable stir-fry (sabzi)"
+"kootu" => estimated true, similar_to "dal with vegetables"
+If a word is clearly not a food at all, do not log it as food.
+
+PORTIONS:
+
+portion is a short human description of the amount, e.g. "2 idlis", "1 katori", "1 plate", "150 g".
+If the user gave an amount, use it. If not, assume ONE normal Indian home serving and
+write it in portion with "(assumed)", e.g. "1 katori (assumed)".
+
+Use these Indian serving sizes for quantity_grams:
+1 katori / bowl of dal, curry, sabzi, gojju, sambar, rasam, curd = 150 g
+1 katori cooked rice = 150 g; 1 plate rice = 250 g
+1 ladle (karchi) = 60 g
+1 roti / chapati / phulka = 40 g; 1 paratha = 80 g; 1 puri = 25 g
+1 idli = 40 g; 1 plain dosa = 100 g; 1 masala dosa = 200 g; 1 vada = 50 g
+1 cup tea/coffee/milk = 150 ml; 1 glass = 250 ml
+1 piece of fruit = 120 g; 1 egg = 50 g
+quantity_grams must never be 0 for a food.
 
 -----------------------------------------
 WORKOUT
@@ -493,6 +559,10 @@ ${note}
                 type: "STRING"
               },
 
+              portion: {
+                type: "STRING"
+              },
+
               quantity_grams: {
                 type: "NUMBER"
               },
@@ -517,6 +587,14 @@ ${note}
                 type: "NUMBER"
               },
 
+              estimated: {
+                type: "BOOLEAN"
+              },
+
+              similar_to: {
+                type: "STRING"
+              },
+
               notes: {
                 type: "STRING"
               }
@@ -527,12 +605,15 @@ ${note}
               "meal_time",
               "meal_type",
               "food_item",
+              "portion",
               "quantity_grams",
               "calories",
               "protein",
               "carbs",
               "fat",
               "fiber",
+              "estimated",
+              "similar_to",
               "notes"
             ]
           }
@@ -881,374 +962,12 @@ ${note}
 
     }
 
-    const foods =
-      Array.isArray(result.foods)
-        ? result.foods
-        : [];
-
-    const workouts =
-      Array.isArray(result.workouts)
-        ? result.workouts
-        : [];
-
-    const wellness =
-      Array.isArray(result.wellness)
-        ? result.wellness
-        : [];
+    const foods = normalizeFoods(result.foods);
+    const workouts = normalizeWorkouts(result.workouts);
+    const wellness = normalizeWellness(result.wellness);
 
     const type =
       result.type || "none";
-
-    // -----------------------------------------
-    // NORMALIZE FOOD
-    // -----------------------------------------
-
-    foods.forEach(function(food) {
-
-      if (
-        typeof food.fiber !== "number" ||
-        Number.isNaN(food.fiber)
-      ) {
-        food.fiber = 0;
-      }
-
-      if (
-        typeof food.quantity_grams !== "number" ||
-        Number.isNaN(food.quantity_grams)
-      ) {
-        food.quantity_grams = 0;
-      }
-
-      if (
-        typeof food.notes !== "string"
-      ) {
-        food.notes = "";
-      }
-
-      // Meal type is an occasion.
-      // Meal time must only be a clock time.
-
-      if (
-        food.meal_time &&
-        !/^\d{1,2}:\d{2}$/.test(
-          food.meal_time
-        )
-      ) {
-
-        food.meal_time = "";
-
-      }
-
-    });
-
-    // -----------------------------------------
-    // NORMALIZE WORKOUT
-    // -----------------------------------------
-
-    workouts.forEach(function(workout) {
-
-      if (
-        typeof workout.duration_mins !== "number" ||
-        Number.isNaN(workout.duration_mins)
-      ) {
-        workout.duration_mins = 0;
-      }
-
-      if (
-        typeof workout.distance !== "number" ||
-        Number.isNaN(workout.distance)
-      ) {
-        workout.distance = 0;
-      }
-
-      if (
-        typeof workout.speed !== "number" ||
-        Number.isNaN(workout.speed)
-      ) {
-        workout.speed = 0;
-      }
-
-      if (
-        typeof workout.incline !== "number" ||
-        Number.isNaN(workout.incline)
-      ) {
-        workout.incline = 0;
-      }
-
-      if (
-        ![
-          "each",
-          "total",
-          "per side",
-          "unknown"
-        ].includes(workout.weight_basis)
-      ) {
-        workout.weight_basis = "unknown";
-      }
-
-      if (
-        workout.activity_type !== "cardio"
-      ) {
-        workout.activity_type = "strength";
-      }
-
-      // ---------------------------------------
-      // DETERMINISTIC CALORIE ESTIMATE
-      // ---------------------------------------
-
-      if (workout.activity_type === "strength") {
-
-        /*
-          Strength calories are intentionally
-          conservative and deterministic.
-
-          Same exercise + same reps + same
-          description => same result.
-
-          This is an estimate, not a measurement.
-        */
-
-        const reps =
-          Number(workout.reps_completed) || 0;
-
-        const exercise =
-          String(
-            workout.exercise || ""
-          ).toLowerCase();
-
-        let caloriesPerRep = 3;
-
-        if (
-          exercise.includes("squat") ||
-          exercise.includes("deadlift") ||
-          exercise.includes("lunge") ||
-          exercise.includes("leg press")
-        ) {
-
-          caloriesPerRep = 5;
-
-        } else if (
-          exercise.includes("row") ||
-          exercise.includes("pull") ||
-          exercise.includes("press") ||
-          exercise.includes("bench") ||
-          exercise.includes("push")
-        ) {
-
-          caloriesPerRep = 3.33;
-
-        }
-
-        workout.estimated_workout_calories =
-          Math.round(
-            reps * caloriesPerRep
-          );
-
-      } else {
-
-        /*
-          Cardio estimate:
-          5 kcal/minute.
-
-          This is deliberately simple and
-          deterministic for V2.
-
-          Example:
-          30 min walking = 150 kcal.
-        */
-
-        const duration =
-          Number(
-            workout.duration_mins
-          ) || 0;
-
-        workout.estimated_workout_calories =
-          Math.round(
-            duration * 5
-          );
-
-      }
-
-      // ---------------------------------------
-      // CLEAN NOTES
-      // ---------------------------------------
-
-      const detailParts = [];
-
-      if (
-        workout.weight_basis &&
-        workout.weight_basis !== "unknown"
-      ) {
-
-        detailParts.push(
-          `Weight basis: ${workout.weight_basis}`
-        );
-
-      }
-
-      if (
-        workout.activity_type === "cardio"
-      ) {
-
-        if (workout.distance > 0) {
-
-          detailParts.push(
-            `Distance: ${workout.distance} km`
-          );
-
-        }
-
-        if (workout.speed > 0) {
-
-          detailParts.push(
-            `Speed: ${workout.speed} km/h`
-          );
-
-        }
-
-        if (workout.incline > 0) {
-
-          detailParts.push(
-            `Incline: ${workout.incline}%`
-          );
-
-        }
-
-        // Do not retain the model's long
-        // natural-language cardio sentence.
-        // Keep only the structured details.
-
-        workout.notes =
-          detailParts.join(" | ");
-
-      } else {
-
-        if (detailParts.length > 0) {
-
-          workout.notes =
-            detailParts.join(" | ");
-
-        }
-
-      }
-
-    });
-
-    // -----------------------------------------
-    // NORMALIZE WELLNESS
-    // -----------------------------------------
-
-    wellness.forEach(function(checkin) {
-
-      const numericFields = [
-        "weight",
-        "water",
-        "sleep",
-        "energy",
-        "mood",
-        "stress",
-        "hunger",
-        "soreness",
-        "steps",
-        "period_day"
-      ];
-
-      numericFields.forEach(function(field) {
-
-        if (
-          typeof checkin[field] !== "number" ||
-          Number.isNaN(checkin[field])
-        ) {
-          checkin[field] = 0;
-        }
-
-      });
-
-      // Water is always liters.
-
-      if (checkin.water > 20) {
-
-        checkin.water =
-          checkin.water / 1000;
-
-      }
-
-      // Keep graphable scores within 1–10
-      // when they exist.
-
-      const scoreFields = [
-        "energy",
-        "mood",
-        "stress",
-        "hunger",
-        "soreness"
-      ];
-
-      scoreFields.forEach(function(field) {
-
-        if (checkin[field] < 0) {
-          checkin[field] = 0;
-        }
-
-        if (checkin[field] > 10) {
-          checkin[field] = 10;
-        }
-
-      });
-
-      const textFields = [
-        "cravings",
-        "period_flow",
-        "period_symptoms",
-        "notes"
-      ];
-
-      textFields.forEach(function(field) {
-
-        if (
-          typeof checkin[field] !== "string"
-        ) {
-          checkin[field] = "";
-        }
-
-      });
-
-      // A 0 here means "not mentioned", not a real value
-      // (nobody sleeps 0 hours or rates mood 0 out of 10).
-      // Save these as blanks so a later check-in on the
-      // same day doesn't wipe out earlier values with zeros.
-
-      numericFields.forEach(function(field) {
-
-        if (checkin[field] === 0) {
-          checkin[field] = null;
-        }
-
-      });
-
-    });
-
-    // Drop wellness check-ins that ended up completely empty,
-    // so they don't add blank rows to the sheet.
-
-    for (let i = wellness.length - 1; i >= 0; i--) {
-
-      const checkin = wellness[i];
-
-      const hasNumber = [
-        "weight", "water", "sleep", "energy", "mood",
-        "stress", "hunger", "soreness", "steps", "period_day"
-      ].some(field => checkin[field] !== null);
-
-      const hasText = [
-        "cravings", "period_flow", "period_symptoms", "notes"
-      ].some(field => String(checkin[field] || "").trim() !== "");
-
-      if (!hasNumber && !hasText) {
-        wellness.splice(i, 1);
-      }
-
-    }
 
     // -----------------------------------------
     // VALIDATE
@@ -1263,7 +982,7 @@ ${note}
       return res.status(400).json({
 
         error:
-          "Luna could not detect food, workout, or wellness information.",
+          "Luna couldn't find any food, workout or wellness details in that. Try naming the dish and roughly how much, e.g. \"1 katori tomato gojju with rice\".",
 
         debug: {
           type,
@@ -1277,138 +996,26 @@ ${note}
     }
 
     // -----------------------------------------
-    // GOOGLE SHEETS
+    // PREVIEW: show the person what Luna understood
+    // and let them confirm before anything is saved.
     // -----------------------------------------
 
-    const sheetsResponse =
-      await fetch(
-        process.env.GOOGLE_SHEETS_WEBHOOK_URL,
-        {
-          method: "POST",
+    if (mode === "preview") {
 
-          headers: {
-            "Content-Type":
-              "application/json"
-          },
-
-          body: JSON.stringify({
-
-            token:
-              process.env.LUNA_SHEETS_SECRET,
-
-            date:
-              today,
-
-            userId:
-              userId || "",
-
-            foods:
-              foods,
-
-            workouts:
-              workouts,
-
-            wellness:
-              wellness
-
-          })
-
-        }
-      );
-
-    const sheetsText =
-      await sheetsResponse.text();
-
-    let sheetsData;
-
-    try {
-
-      sheetsData =
-        JSON.parse(
-          sheetsText
-        );
-
-    } catch {
-
-      return res.status(500).json({
-
-        error:
-          "Google Sheets did not return valid JSON.",
-
-        debug: {
-          httpStatus:
-            sheetsResponse.status,
-
-          response:
-            sheetsText.substring(
-              0,
-              500
-            )
-        }
-
+      return res.status(200).json({
+        success: true,
+        preview: true,
+        entryDate: today,
+        type: type,
+        foods: foods,
+        workouts: workouts,
+        wellness: wellness
       });
 
     }
 
-    if (
-      !sheetsResponse.ok ||
-      !sheetsData.success
-    ) {
-
-      return res.status(500).json({
-
-        error:
-          sheetsData.error ||
-          "Google Sheets rejected the request.",
-
-        debug: {
-          httpStatus:
-            sheetsResponse.status,
-
-          sheetsResponse:
-            sheetsData
-        }
-
-      });
-
-    }
-
-    // -----------------------------------------
-    // FINAL RESPONSE
-    // -----------------------------------------
-
-    return res.status(200).json({
-
-      success: true,
-
-      entryDate:
-        today,
-
-      type:
-        type,
-
-      foods:
-        foods,
-
-      workouts:
-        workouts,
-
-      wellness:
-        wellness,
-
-      rowsAdded:
-        sheetsData.rowsAdded || 0,
-
-      foodRowsAdded:
-        sheetsData.foodRowsAdded || 0,
-
-      workoutRowsAdded:
-        sheetsData.workoutRowsAdded || 0,
-
-      wellnessRowsAdded:
-        sheetsData.wellnessRowsAdded || 0
-
-    });
+    // Older versions of the page save straight away.
+    return saveEntries(res, userId, today, type, foods, workouts, wellness);
 
   } catch (error) {
 
@@ -1538,6 +1145,357 @@ async function saveQuickCheckin(res, userId, entryDate, checkin) {
     workouts: [],
     wellness: wellness,
     rowsAdded: sheetsData.rowsAdded || 0,
+    wellnessRowsAdded: sheetsData.wellnessRowsAdded || 0
+  });
+
+}
+
+// -----------------------------------------
+// SHARED CLEAN-UP
+// Used for Gemini's answer and for the version the
+// person confirmed (which they may have edited), so
+// both follow exactly the same rules.
+// -----------------------------------------
+
+function cleanNumber(value, max) {
+
+  const number = Number(value);
+
+  if (!Number.isFinite(number) || number < 0) {
+    return 0;
+  }
+
+  return Math.min(Math.round(number * 10) / 10, max);
+
+}
+
+
+function cleanText(value, maxLength) {
+
+  return typeof value === "string"
+    ? value.trim().substring(0, maxLength)
+    : "";
+
+}
+
+
+function normalizeFoods(list) {
+
+  if (!Array.isArray(list)) {
+    return [];
+  }
+
+  return list
+    .filter(food => food && typeof food === "object")
+    .slice(0, 40)
+    .map(function(food) {
+
+      let mealTime = cleanText(food.meal_time, 5);
+
+      // Meal type is an occasion. Meal time must only be a clock time.
+      if (mealTime && !/^\d{1,2}:\d{2}$/.test(mealTime)) {
+        mealTime = "";
+      }
+
+      return {
+        meal_time: mealTime,
+        meal_type: cleanText(food.meal_type, 30),
+        food_item: cleanText(food.food_item, 120),
+        portion: cleanText(food.portion, 60),
+        quantity_grams: cleanNumber(food.quantity_grams, 5000),
+        calories: Math.round(cleanNumber(food.calories, 5000)),
+        protein: cleanNumber(food.protein, 500),
+        carbs: cleanNumber(food.carbs, 1000),
+        fat: cleanNumber(food.fat, 500),
+        fiber: cleanNumber(food.fiber, 200),
+        estimated: food.estimated === true,
+        similar_to: cleanText(food.similar_to, 80),
+        notes: cleanText(food.notes, 300)
+      };
+
+    })
+    .filter(food => food.food_item !== "");
+
+}
+
+
+function strengthCaloriesPerRep(exercise) {
+
+  /*
+    Deliberately conservative. A normal set of 10–12 reps
+    plus rest burns roughly 6–12 kcal, so an 18-set gym
+    session comes out around 120–200 kcal. The old values
+    (3–5 kcal per rep) gave 600+ kcal for the same session.
+  */
+
+  if (
+    exercise.includes("squat") ||
+    exercise.includes("deadlift") ||
+    exercise.includes("lunge") ||
+    exercise.includes("leg press")
+  ) {
+    return 0.9;
+  }
+
+  if (
+    exercise.includes("row") ||
+    exercise.includes("pull") ||
+    exercise.includes("press") ||
+    exercise.includes("bench") ||
+    exercise.includes("push")
+  ) {
+    return 0.6;
+  }
+
+  return 0.5;
+
+}
+
+
+function normalizeWorkouts(list) {
+
+  if (!Array.isArray(list)) {
+    return [];
+  }
+
+  return list
+    .filter(workout => workout && typeof workout === "object")
+    .slice(0, 60)
+    .map(function(raw) {
+
+      const workout = {
+        exercise: cleanText(raw.exercise, 80),
+        activity_type: raw.activity_type === "cardio" ? "cardio" : "strength",
+        muscle_group: cleanText(raw.muscle_group, 40),
+        set_number: Math.round(cleanNumber(raw.set_number, 50)),
+        reps_completed: Math.round(cleanNumber(raw.reps_completed, 500)),
+        weight_value: cleanNumber(raw.weight_value, 500),
+        weight_type: cleanText(raw.weight_type, 10),
+        weight_basis: ["each", "total", "per side", "unknown"].includes(raw.weight_basis)
+          ? raw.weight_basis
+          : "unknown",
+        set_result: cleanText(raw.set_result, 40),
+        duration_mins: cleanNumber(raw.duration_mins, 600),
+        distance: cleanNumber(raw.distance, 200),
+        speed: cleanNumber(raw.speed, 60),
+        incline: cleanNumber(raw.incline, 40),
+        notes: cleanText(raw.notes, 300),
+        estimated_workout_calories: 0
+      };
+
+      // Deterministic calorie estimate: same input, same result.
+      if (workout.activity_type === "strength") {
+
+        workout.estimated_workout_calories = Math.round(
+          workout.reps_completed *
+          strengthCaloriesPerRep(workout.exercise.toLowerCase())
+        );
+
+      } else {
+
+        // Cardio: 5 kcal per minute. 30 min walking = 150 kcal.
+        workout.estimated_workout_calories = Math.round(
+          workout.duration_mins * 5
+        );
+
+      }
+
+      // Keep only short structured details in notes.
+      const detailParts = [];
+
+      if (workout.weight_basis !== "unknown") {
+        detailParts.push(`Weight basis: ${workout.weight_basis}`);
+      }
+
+      if (workout.activity_type === "cardio") {
+
+        if (workout.distance > 0) detailParts.push(`Distance: ${workout.distance} km`);
+        if (workout.speed > 0) detailParts.push(`Speed: ${workout.speed} km/h`);
+        if (workout.incline > 0) detailParts.push(`Incline: ${workout.incline}%`);
+
+        workout.notes = detailParts.join(" | ");
+
+      } else if (detailParts.length > 0 && !workout.notes.startsWith("Weight basis")) {
+
+        workout.notes = detailParts.join(" | ");
+
+      }
+
+      return workout;
+
+    })
+    .filter(workout => workout.exercise !== "");
+
+}
+
+
+function normalizeWellness(list) {
+
+  if (!Array.isArray(list)) {
+    return [];
+  }
+
+  const numericFields = [
+    "weight", "water", "sleep", "energy", "mood",
+    "stress", "hunger", "soreness", "steps", "period_day"
+  ];
+
+  const scoreFields = ["energy", "mood", "stress", "hunger", "soreness"];
+
+  const textFields = ["cravings", "period_flow", "period_symptoms", "notes"];
+
+  const result = [];
+
+  list
+    .filter(checkin => checkin && typeof checkin === "object")
+    .slice(0, 5)
+    .forEach(function(raw) {
+
+      const checkin = {};
+
+      numericFields.forEach(function(field) {
+
+        let number = Number(raw[field]);
+
+        if (raw[field] === null || raw[field] === "" || !Number.isFinite(number) || number < 0) {
+          number = 0;
+        }
+
+        checkin[field] = number;
+
+      });
+
+      // Water is always litres.
+      if (checkin.water > 20) {
+        checkin.water = checkin.water / 1000;
+      }
+
+      if (checkin.weight > 300) checkin.weight = 0;
+      if (checkin.sleep > 24) checkin.sleep = 0;
+      if (checkin.steps > 100000) checkin.steps = 0;
+
+      scoreFields.forEach(function(field) {
+        if (checkin[field] > 10) checkin[field] = 10;
+      });
+
+      textFields.forEach(function(field) {
+        checkin[field] = cleanText(raw[field], 300);
+      });
+
+      // A 0 means "not mentioned", not a real value (nobody
+      // sleeps 0 hours or rates mood 0 out of 10). Save it as
+      // blank so a later check-in on the same day doesn't
+      // wipe out earlier values with zeros.
+      numericFields.forEach(function(field) {
+        if (checkin[field] === 0) checkin[field] = null;
+      });
+
+      const hasNumber = numericFields.some(field => checkin[field] !== null);
+      const hasText = textFields.some(field => checkin[field] !== "");
+
+      // Drop completely empty check-ins so they don't add blank rows.
+      if (hasNumber || hasText) {
+        result.push(checkin);
+      }
+
+    });
+
+  return result;
+
+}
+
+
+// The sheet has one Notes column for food, so the portion and
+// "estimated" flag are written into it in a readable way.
+function foodNotesForSheet(food) {
+
+  const parts = [];
+
+  if (food.portion) {
+    parts.push(food.portion);
+  }
+
+  if (food.estimated) {
+    parts.push(
+      food.similar_to
+        ? `Estimated (similar to ${food.similar_to})`
+        : "Estimated"
+    );
+  }
+
+  if (food.notes) {
+    parts.push(food.notes);
+  }
+
+  return parts.join(" · ");
+
+}
+
+
+async function saveEntries(res, userId, entryDate, type, foods, workouts, wellness) {
+
+  const sheetFoods = foods.map(food =>
+    Object.assign({}, food, { notes: foodNotesForSheet(food) })
+  );
+
+  const sheetsResponse = await fetch(
+    process.env.GOOGLE_SHEETS_WEBHOOK_URL,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        token: process.env.LUNA_SHEETS_SECRET,
+        date: entryDate,
+        userId: userId || "",
+        foods: sheetFoods,
+        workouts: workouts,
+        wellness: wellness
+      })
+    }
+  );
+
+  const sheetsText = await sheetsResponse.text();
+
+  let sheetsData;
+
+  try {
+
+    sheetsData = JSON.parse(sheetsText);
+
+  } catch {
+
+    return res.status(500).json({
+      error: "Google Sheets did not return valid JSON.",
+      debug: {
+        httpStatus: sheetsResponse.status,
+        response: sheetsText.substring(0, 500)
+      }
+    });
+
+  }
+
+  if (!sheetsResponse.ok || !sheetsData.success) {
+
+    return res.status(500).json({
+      error: sheetsData.error || "Google Sheets rejected the request.",
+      debug: {
+        httpStatus: sheetsResponse.status,
+        sheetsResponse: sheetsData
+      }
+    });
+
+  }
+
+  return res.status(200).json({
+    success: true,
+    entryDate: entryDate,
+    type: type,
+    foods: foods,
+    workouts: workouts,
+    wellness: wellness,
+    rowsAdded: sheetsData.rowsAdded || 0,
+    foodRowsAdded: sheetsData.foodRowsAdded || 0,
+    workoutRowsAdded: sheetsData.workoutRowsAdded || 0,
     wellnessRowsAdded: sheetsData.wellnessRowsAdded || 0
   });
 

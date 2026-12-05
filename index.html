@@ -180,6 +180,82 @@
       display: none;
     }
 
+    .preview-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 14px;
+      border-top: 1px solid #eee;
+      padding: 14px 0;
+    }
+
+    .preview-main {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .preview-meal {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #888;
+      margin-bottom: 3px;
+    }
+
+    .preview-numbers {
+      margin-top: 4px;
+      font-size: 15px;
+    }
+
+    .estimate-tag {
+      display: inline-block;
+      margin-top: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #fff4e5;
+      color: #8a4b00;
+      font-size: 12px;
+    }
+
+    .preview-edit {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+
+    .grams-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: #666;
+      margin: 0;
+    }
+
+    .grams-input {
+      width: 90px;
+      margin: 0;
+      padding: 8px;
+      text-align: right;
+    }
+
+    .remove-button {
+      background: none;
+      color: #b42318;
+      padding: 4px 0;
+      font-size: 14px;
+    }
+
+    .preview-total {
+      border-top: 1px solid #eee;
+      padding-top: 12px;
+      font-size: 15px;
+    }
+
+    .preview-actions {
+      margin-top: 18px;
+    }
+
     .dashboard {
       display: none;
     }
@@ -1653,6 +1729,14 @@
    * ---------------------------------------------
    */
 
+  /*
+   * Logging happens in two steps:
+   * 1. Luna reads the text and shows what it understood (nothing saved yet).
+   * 2. The person fixes or removes anything wrong, then taps Confirm.
+   */
+
+  let pendingEntry = null;
+
   async function processEntry() {
 
     stopVoiceIfListening();
@@ -1676,8 +1760,6 @@
 
     showStatus("Luna is reading your entry...");
 
-    let saved = false;
-
     try {
 
       const response = await fetch(
@@ -1688,7 +1770,8 @@
           body: JSON.stringify({
             userId: userId,
             note: note,
-            date: entryDate
+            date: entryDate,
+            mode: "preview"
           })
         }
       );
@@ -1699,21 +1782,22 @@
         throw new Error(data.error || "Processing failed.");
       }
 
-      saved = true;
-
       rememberUserId(userId);
 
-      const savedDate = data.entryDate || entryDate;
+      pendingEntry = {
+        userId: userId,
+        entryDate: data.entryDate || entryDate,
+        foods: (data.foods || []).map(function(food) {
+          // Keep the original numbers so changing grams can scale them.
+          return Object.assign({}, food, { _base: Object.assign({}, food) });
+        }),
+        workouts: (data.workouts || []).slice(),
+        wellness: (data.wellness || []).slice()
+      };
 
-      renderLatestEntry(data, savedDate);
+      showStatus("", false);
 
-      showStatus(
-        "Logged for " + friendlyDate(savedDate).toLowerCase() + ".",
-        true,
-        4000
-      );
-
-      byId("note").value = "";
+      renderPreview();
 
     } catch (error) {
 
@@ -1722,6 +1806,347 @@
     } finally {
 
       button.disabled = false;
+
+    }
+
+  }
+
+
+  function previewTotals() {
+
+    let calories = 0;
+    let protein = 0;
+
+    pendingEntry.foods.forEach(function(food) {
+      calories += Number(food.calories) || 0;
+      protein += Number(food.protein) || 0;
+    });
+
+    return { calories: calories, protein: protein };
+
+  }
+
+
+  function mealLabel(mealType) {
+
+    const text = String(mealType || "").trim();
+
+    return text
+      ? text.charAt(0).toUpperCase() + text.slice(1)
+      : "Food";
+
+  }
+
+
+  function renderPreview() {
+
+    const results = byId("results");
+    const content = byId("resultContent");
+    const entry = pendingEntry;
+
+    results.querySelector("h2").textContent = "Here's what I understood";
+
+    let html = `
+      <div class="small entry-date-note">
+        Nothing is saved yet. Check it, fix anything that's off, then tap
+        <strong>Confirm &amp; save</strong>. For ${escapeHtml(friendlyDate(entry.entryDate).toLowerCase())}.
+      </div>
+    `;
+
+    if (entry.foods.length) {
+
+      html += `<h3>Food</h3>`;
+
+      entry.foods.forEach(function(food, index) {
+
+        const portion = food.portion
+          ? escapeHtml(food.portion)
+          : formatNumber(food.quantity_grams) + " g";
+
+        html += `
+          <div class="preview-row">
+            <div class="preview-main">
+              <div class="preview-meal">${escapeHtml(mealLabel(food.meal_type))}</div>
+              <strong>${escapeHtml(food.food_item)}</strong>
+              <div class="small">${portion}</div>
+              <div class="preview-numbers">
+                ${formatNumber(food.calories)} kcal · ${formatNumber(food.protein)} g protein
+              </div>
+              ${food.estimated ? `
+                <div class="estimate-tag">
+                  Estimated${food.similar_to ? `, similar to ${escapeHtml(food.similar_to)}` : ""}
+                </div>` : ""}
+            </div>
+            <div class="preview-edit">
+              <label class="grams-label" for="previewGrams${index}">Grams</label>
+              <input
+                id="previewGrams${index}"
+                class="grams-input"
+                type="number"
+                inputmode="numeric"
+                min="1"
+                max="5000"
+                value="${Math.round(Number(food.quantity_grams) || 0) || ""}"
+                onchange="changePreviewGrams(${index}, this.value)"
+              >
+              <button type="button" class="remove-button" onclick="removePreviewItem('foods', ${index})">Remove</button>
+            </div>
+          </div>
+        `;
+
+      });
+
+      const totals = previewTotals();
+
+      html += `
+        <div class="preview-total">
+          Total: <strong>${formatNumber(totals.calories)} kcal</strong> ·
+          <strong>${formatNumber(totals.protein)} g protein</strong>
+        </div>
+      `;
+
+    }
+
+    if (entry.workouts.length) {
+
+      html += `<h3 class="section-title">Workout</h3>`;
+
+      entry.workouts.forEach(function(workout, index) {
+
+        const parts = [];
+
+        if (workout.activity_type === "cardio") {
+          if (Number(workout.duration_mins) > 0) parts.push(formatNumber(workout.duration_mins) + " min");
+          if (Number(workout.distance) > 0) parts.push(formatNumber(workout.distance) + " km");
+        } else {
+          if (Number(workout.set_number) > 0) parts.push("Set " + formatNumber(workout.set_number));
+          if (Number(workout.reps_completed) > 0) parts.push(formatNumber(workout.reps_completed) + " reps");
+          if (Number(workout.weight_value) > 0) {
+            parts.push(formatNumber(workout.weight_value) + " " + escapeHtml(workout.weight_type || ""));
+          }
+        }
+
+        parts.push("about " + formatNumber(workout.estimated_workout_calories) + " kcal burned");
+
+        html += `
+          <div class="preview-row">
+            <div class="preview-main">
+              <strong>${escapeHtml(workout.exercise)}</strong>
+              <div class="small">${parts.join(" · ")}</div>
+            </div>
+            <div class="preview-edit">
+              <button type="button" class="remove-button" onclick="removePreviewItem('workouts', ${index})">Remove</button>
+            </div>
+          </div>
+        `;
+
+      });
+
+    }
+
+    if (entry.wellness.length) {
+
+      const items = [];
+
+      entry.wellness.forEach(function(wellness) {
+        [
+          ["Weight", wellness.weight, " kg"],
+          ["Water", wellness.water, " L"],
+          ["Sleep", wellness.sleep, " hrs"],
+          ["Steps", wellness.steps, ""],
+          ["Energy", wellness.energy, "/10"],
+          ["Mood", wellness.mood, "/10"],
+          ["Stress", wellness.stress, "/10"],
+          ["Hunger", wellness.hunger, "/10"],
+          ["Soreness", wellness.soreness, "/10"]
+        ].forEach(function(metric) {
+          if (wellnessValue(metric[1]) !== null) {
+            items.push(metric[0] + ": " + formatNumber(metric[1]) + metric[2]);
+          }
+        });
+        if (wellness.cravings) items.push("Cravings: " + escapeHtml(wellness.cravings));
+      });
+
+      html += `
+        <h3 class="section-title">Wellness</h3>
+        <div class="preview-row">
+          <div class="preview-main">
+            <div>${items.length ? items.join(" · ") : escapeHtml(entry.wellness[0].notes || "Check-in")}</div>
+          </div>
+          <div class="preview-edit">
+            <button type="button" class="remove-button" onclick="removePreviewItem('wellness', -1)">Remove</button>
+          </div>
+        </div>
+      `;
+
+    }
+
+    const nothingLeft =
+      !entry.foods.length && !entry.workouts.length && !entry.wellness.length;
+
+    if (nothingLeft) {
+      html += `<div class="small" style="margin-top:12px;">Everything has been removed. Edit your text above and tap Log again, or cancel.</div>`;
+    }
+
+    html += `
+      <div class="top-actions preview-actions">
+        <button type="button" id="confirmButton" onclick="confirmEntry()" ${nothingLeft ? "disabled" : ""}>
+          Confirm &amp; save
+        </button>
+        <button type="button" class="secondary-button" onclick="editEntryText()">
+          Something missing? Edit text
+        </button>
+        <button type="button" class="secondary-button" onclick="cancelPreview()">
+          Cancel
+        </button>
+      </div>
+    `;
+
+    content.innerHTML = html;
+    results.style.display = "block";
+    results.scrollIntoView({ behavior: "smooth", block: "start" });
+
+  }
+
+
+  function changePreviewGrams(index, value) {
+
+    const food = pendingEntry && pendingEntry.foods[index];
+
+    if (!food) return;
+
+    const grams = Number(value);
+    const base = food._base;
+    const baseGrams = Number(base.quantity_grams) || 0;
+
+    if (!Number.isFinite(grams) || grams <= 0 || grams > 5000) {
+      renderPreview();
+      return;
+    }
+
+    if (baseGrams > 0) {
+
+      const ratio = grams / baseGrams;
+
+      food.calories = Math.round((Number(base.calories) || 0) * ratio);
+      ["protein", "carbs", "fat", "fiber"].forEach(function(field) {
+        food[field] = Math.round((Number(base[field]) || 0) * ratio * 10) / 10;
+      });
+
+    }
+
+    food.quantity_grams = Math.round(grams);
+    food.portion = grams === baseGrams ? base.portion : Math.round(grams) + " g";
+
+    renderPreview();
+
+  }
+
+
+  function removePreviewItem(type, index) {
+
+    if (!pendingEntry) return;
+
+    if (type === "wellness") {
+      pendingEntry.wellness = [];
+    } else {
+      pendingEntry[type].splice(index, 1);
+    }
+
+    renderPreview();
+
+  }
+
+
+  function editEntryText() {
+
+    cancelPreview();
+
+    const note = byId("note");
+    note.focus();
+    note.scrollIntoView({ behavior: "smooth", block: "center" });
+
+    showStatus("Add or change anything in your text, then tap Log again. Luna will check the whole entry once more.", true, 8000);
+
+  }
+
+
+  function cancelPreview() {
+
+    pendingEntry = null;
+
+    byId("results").style.display = "none";
+    byId("resultContent").innerHTML = "";
+
+  }
+
+
+  async function confirmEntry() {
+
+    if (!pendingEntry) return;
+
+    const entry = pendingEntry;
+    const button = byId("confirmButton");
+
+    button.disabled = true;
+    button.textContent = "Saving...";
+
+    let saved = false;
+
+    try {
+
+      const response = await fetch(
+        "/api/process",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            userId: entry.userId,
+            date: entry.entryDate,
+            mode: "save",
+            entries: {
+              foods: entry.foods.map(function(food) {
+                const copy = Object.assign({}, food);
+                delete copy._base;
+                return copy;
+              }),
+              workouts: entry.workouts,
+              wellness: entry.wellness
+            }
+          })
+        }
+      );
+
+      const data = await readJson(response);
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || "Saving failed.");
+      }
+
+      saved = true;
+      pendingEntry = null;
+
+      const savedDate = data.entryDate || entry.entryDate;
+
+      renderLatestEntry(data, savedDate);
+
+      showStatus(
+        "Saved for " + friendlyDate(savedDate).toLowerCase() + ".",
+        true,
+        4000
+      );
+
+      byId("note").value = "";
+
+    } catch (error) {
+
+      button.disabled = false;
+      button.textContent = "Confirm & save";
+
+      showStatus(
+        (error.message || "Something went wrong.") +
+        " Before trying again, check the sheet: sometimes it saves even when this message appears."
+      );
 
     }
 
@@ -1738,6 +2163,8 @@
 
     const results = byId("results");
     const content = byId("resultContent");
+
+    results.querySelector("h2").textContent = "Saved ✓";
 
     let html = `
       <div class="small entry-date-note">
@@ -1765,7 +2192,9 @@
 
         const parts = [];
 
-        if (Number(food.quantity_grams) > 0) {
+        if (food.portion) {
+          parts.push(escapeHtml(food.portion));
+        } else if (Number(food.quantity_grams) > 0) {
           parts.push(formatNumber(food.quantity_grams) + " g");
         }
 
@@ -1780,6 +2209,7 @@
           <div class="food-row">
             <strong>${escapeHtml(food.food_item)}</strong>
             <div class="small">${parts.join(" · ")}</div>
+            ${food.estimated ? `<div class="estimate-tag">Estimated${food.similar_to ? `, similar to ${escapeHtml(food.similar_to)}` : ""}</div>` : ""}
             ${food.notes ? `<div class="small">${escapeHtml(food.notes)}</div>` : ""}
           </div>
         `;
