@@ -502,6 +502,7 @@ async function callGemini(model, prompt) {
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: {
           responseMimeType: "application/json",
+          ...(model === GEMINI_MODEL ? { thinkingConfig: { thinkingLevel: "LOW" } } : {}),
           responseSchema: {
             type: "OBJECT",
             properties: {
@@ -617,18 +618,23 @@ export default async function handler(req, res) {
 
     const prompt = buildPrompt(stats);
 
+    const started = Date.now();
+
     let raw;
 
     try {
       raw = await callGemini(GEMINI_MODEL, prompt);
     } catch (error) {
       // Gemini is sometimes busy; try the smaller model once.
-      if (error.status === 429 || error.status === 500 || error.status === 503) {
+      // 400 too, in case the main model rejects the thinking setting.
+      if (error.status === 400 || error.status === 429 || error.status === 500 || error.status === 503) {
         raw = await callGemini(GEMINI_FALLBACK_MODEL, prompt);
       } else {
         throw error;
       }
     }
+
+    console.log(`[luna] insights ready in ${Date.now() - started} ms`);
 
     const insights = {
       headline: cleanInsight(raw.headline),

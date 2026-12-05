@@ -2013,6 +2013,12 @@
 
     showStatus("Luna is reading your entry...");
 
+    // Reassure people on slow answers so it never looks stuck.
+    const slowTimers = [
+      setTimeout(() => showStatus("Still reading... longer entries take a few more seconds."), 6000),
+      setTimeout(() => showStatus("Almost there... Luna is busy right now, thanks for waiting."), 15000)
+    ];
+
     try {
 
       const response = await fetch(
@@ -2027,7 +2033,7 @@
             mode: "preview"
           })
         }
-      );
+      ).finally(() => slowTimers.forEach(clearTimeout));
 
       const data = await readJson(response);
 

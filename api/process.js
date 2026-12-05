@@ -818,111 +818,17 @@ ${note}
     // GEMINI
     // -----------------------------------------
 
-    const models = [
-      "gemini-3.8-flash",
-      "gemini-3.5-flash-lite"
-    ];
+    const geminiStarted = Date.now();
 
-    let response = null;
-    let data = null;
+    const gemini = await callGeminiWithFallback(prompt, responseSchema);
 
-    for (const model of models) {
+    // One line per entry in Vercel's logs, to see where time goes.
+    console.log(
+      `[luna] read entry: ${gemini.ok ? "ok" : "failed"} via ${gemini.model} ` +
+      `in ${Date.now() - geminiStarted} ms (${gemini.attempts} attempt(s))`
+    );
 
-      const maxAttempts = 3;
-
-      for (
-        let attempt = 1;
-        attempt <= maxAttempts;
-        attempt++
-      ) {
-
-        response = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-          {
-            method: "POST",
-
-            headers: {
-              "Content-Type": "application/json",
-              "x-goog-api-key":
-                process.env.GEMINI_API_KEY
-            },
-
-            body: JSON.stringify({
-
-              contents: [
-                {
-                  parts: [
-                    {
-                      text: prompt
-                    }
-                  ]
-                }
-              ],
-
-              generationConfig: {
-
-                responseMimeType:
-                  "application/json",
-
-                responseSchema:
-                  responseSchema
-
-              }
-
-            })
-          }
-        );
-
-        data =
-          await response.json();
-
-        if (response.ok) {
-          break;
-        }
-
-        if (
-          response.status === 503 ||
-          response.status === 429 ||
-          response.status === 408
-        ) {
-
-          if (attempt < maxAttempts) {
-
-            const delay =
-              Math.pow(2, attempt - 1) * 1000;
-
-            await new Promise(
-              resolve =>
-                setTimeout(
-                  resolve,
-                  delay
-                )
-            );
-
-            continue;
-          }
-        }
-
-        console.error(
-          `${model} error:`,
-          data
-        );
-
-        break;
-      }
-
-      if (
-        response &&
-        response.ok
-      ) {
-        break;
-      }
-    }
-
-    if (
-      !response ||
-      !response.ok
-    ) {
+    if (!gemini.ok) {
 
       return res.status(503).json({
         error:
@@ -930,6 +836,8 @@ ${note}
       });
 
     }
+
+    const data = gemini.data;
 
     // -----------------------------------------
     // PARSE
@@ -1498,5 +1406,113 @@ async function saveEntries(res, userId, entryDate, type, foods, workouts, wellne
     workoutRowsAdded: sheetsData.workoutRowsAdded || 0,
     wellnessRowsAdded: sheetsData.wellnessRowsAdded || 0
   });
+
+}
+
+
+// -----------------------------------------
+// GEMINI CALL
+// -----------------------------------------
+
+const GEMINI_MODELS = [
+  // Main model. Reading food from a sentence needs little
+  // "thinking", and the default (medium) adds seconds per entry.
+  { name: "gemini-3.8-flash", thinkingLevel: "LOW", timeoutMs: 15000 },
+  // Faster backup if the main model is busy or slow.
+  { name: "gemini-3.5-flash-lite", thinkingLevel: null, timeoutMs: 15000 }
+];
+
+async function callGeminiOnce(model, prompt, responseSchema, useThinkingLevel) {
+
+  const generationConfig = {
+    responseMimeType: "application/json",
+    responseSchema: responseSchema
+  };
+
+  if (useThinkingLevel && model.thinkingLevel) {
+    generationConfig.thinkingConfig = { thinkingLevel: model.thinkingLevel };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), model.timeoutMs);
+
+  try {
+
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model.name}:generateContent`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": process.env.GEMINI_API_KEY
+        },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: generationConfig
+        }),
+        signal: controller.signal
+      }
+    );
+
+    const data = await response.json().catch(() => ({}));
+
+    return { status: response.status, ok: response.ok, data: data };
+
+  } catch (error) {
+
+    // Timed out or network problem.
+    return { status: error.name === "AbortError" ? 408 : 0, ok: false, data: { error: { message: error.message } } };
+
+  } finally {
+
+    clearTimeout(timer);
+
+  }
+
+}
+
+async function callGeminiWithFallback(prompt, responseSchema) {
+
+  let attempts = 0;
+  let last = null;
+
+  for (const model of GEMINI_MODELS) {
+
+    let useThinkingLevel = true;
+
+    for (let attempt = 1; attempt <= 2; attempt++) {
+
+      attempts++;
+
+      last = await callGeminiOnce(model, prompt, responseSchema, useThinkingLevel);
+
+      if (last.ok) {
+        return { ok: true, model: model.name, attempts: attempts, data: last.data };
+      }
+
+      // If this model doesn't accept the thinking setting, try once without it.
+      const message = String(last.data?.error?.message || "");
+
+      if (last.status === 400 && useThinkingLevel && model.thinkingLevel && /thinking/i.test(message)) {
+        useThinkingLevel = false;
+        attempt--;
+        continue;
+      }
+
+      console.error(`[luna] ${model.name} attempt ${attempt} failed (${last.status}): ${message.substring(0, 200)}`);
+
+      // Busy: one short retry, then move to the backup model.
+      if ((last.status === 503 || last.status === 429) && attempt === 1) {
+        await new Promise(resolve => setTimeout(resolve, 700));
+        continue;
+      }
+
+      break;
+
+    }
+
+  }
+
+  return { ok: false, model: GEMINI_MODELS[GEMINI_MODELS.length - 1].name, attempts: attempts, data: last && last.data };
 
 }
