@@ -337,6 +337,64 @@
       margin-top: 0;
     }
 
+    .insight-headline {
+      font-size: 20px;
+      font-weight: 700;
+      margin: 4px 0 16px;
+      line-height: 1.35;
+    }
+
+    .insight-tiles {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .insight-tile {
+      background: #fafafa;
+      border: 1px solid #eee;
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+
+    .insight-tile-value {
+      font-size: 20px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .trend {
+      font-size: 12px;
+      margin-left: 4px;
+      color: #888;
+    }
+
+    .insight-block {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+      line-height: 1.45;
+    }
+
+    .insight-icon {
+      font-size: 20px;
+      line-height: 1.2;
+    }
+
+    .insight-title {
+      font-weight: 700;
+      font-size: 14px;
+      margin-bottom: 2px;
+    }
+
+    .insight-win { background: #ecfdf3; }
+    .insight-watch { background: #fffaeb; }
+    .insight-try { background: #f3f5ff; }
+
     .recommendations-card {
       display: block;
     }
@@ -545,6 +603,33 @@
       border-top: 1px solid #eee;
     }
 
+    .streak {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin: 6px 0 8px;
+    }
+
+    .streak-count {
+      background: #fff1e6;
+      color: #b54708;
+      font-weight: 700;
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 15px;
+    }
+
+    .streak-count.streak-zero {
+      background: #f1f1f1;
+      color: #666;
+    }
+
+    .streak-note {
+      color: #666;
+      font-size: 13px;
+    }
+
     .notice {
       background: #f3f5ff;
       border: 1px solid #dfe4fb;
@@ -590,6 +675,183 @@
   <div class="subtitle">
     Talk to Luna and track your health patterns.
   </div>
+
+
+  <!-- TODAY VS TARGETS -->
+
+  <div
+    id="targetsCard"
+    class="card"
+    style="display:none;"
+  >
+
+    <div class="day-header">
+
+      <div>
+
+        <h2 style="margin-bottom:4px;">
+          Today
+        </h2>
+
+        <div id="streakBadge" class="streak"></div>
+
+        <div
+          id="targetsSubtitle"
+          class="small"
+        ></div>
+
+      </div>
+
+      <button
+        type="button"
+        id="editProfileButton"
+        class="secondary-button"
+        onclick="toggleProfileForm()"
+      >
+        Edit profile
+      </button>
+
+    </div>
+
+    <div id="targetsContent"></div>
+
+    <div
+      id="profileForm"
+      class="profile-form"
+      style="display:none;"
+    >
+
+      <h3 style="margin-top:0;">
+        Your profile
+      </h3>
+
+      <div class="small" style="margin-bottom:14px;">
+        Used to estimate how much you burn in a day and set your daily targets. Set goal weight lower to lose, higher to gain, or the same to maintain.
+      </div>
+
+      <div class="form-grid">
+
+        <div>
+          <label for="profileName">Name</label>
+          <input id="profileName" type="text" autocomplete="name" placeholder="Optional">
+        </div>
+
+        <div>
+          <label for="profileGender">Gender</label>
+          <select id="profileGender">
+            <option value="">Select</option>
+            <option value="Female">Female</option>
+            <option value="Male">Male</option>
+            <option value="Other">Other / prefer not to say</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="profileAge">Age</label>
+          <input id="profileAge" type="number" inputmode="numeric" min="10" max="100" placeholder="e.g. 32">
+        </div>
+
+        <div>
+          <label for="profileHeight">Height (cm)</label>
+          <input id="profileHeight" type="number" inputmode="decimal" min="100" max="250" placeholder="e.g. 172">
+        </div>
+
+        <div>
+          <label for="profileWeight">Current weight (kg)</label>
+          <input id="profileWeight" type="number" inputmode="decimal" min="25" max="300" step="0.1" placeholder="e.g. 74">
+        </div>
+
+        <div>
+          <label for="profileGoalWeight">Goal weight (kg)</label>
+          <input id="profileGoalWeight" type="number" inputmode="decimal" min="25" max="300" step="0.1" placeholder="Same as current to maintain">
+        </div>
+
+        <div>
+          <label for="profileActivity">Activity level</label>
+          <select id="profileActivity">
+            <option value="">Select</option>
+            <option value="Sedentary">Sedentary: mostly sitting, little exercise</option>
+            <option value="Light">Light: exercise 1–3 days a week</option>
+            <option value="Moderate">Moderate: exercise 3–5 days a week</option>
+            <option value="Active">Active: hard exercise 6–7 days a week</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="profileSteps">Daily steps goal</label>
+          <input id="profileSteps" type="number" inputmode="numeric" min="1000" max="50000" step="500" placeholder="8000">
+        </div>
+
+        <div>
+          <label for="profileCustomCalories">Custom calorie target (kcal)</label>
+          <input id="profileCustomCalories" type="number" inputmode="numeric" min="1000" max="5000" step="50" placeholder="Optional, e.g. 1500">
+        </div>
+
+      </div>
+
+      <div class="small" style="margin-bottom:16px;">
+        Leave the custom calorie target empty to use the formula. Fill it in only if a coach or dietitian has given you a daily number.
+      </div>
+
+      <details class="quick-checkin" style="margin-top:0; margin-bottom:16px;">
+
+        <summary>More details (optional)</summary>
+
+        <div class="form-grid">
+
+          <div>
+            <label for="profileEmail">Email</label>
+            <input id="profileEmail" type="email" autocomplete="email" placeholder="Optional">
+          </div>
+
+          <div>
+            <label for="profileDiet">Dietary preference</label>
+            <select id="profileDiet">
+              <option value="">Select</option>
+              <option value="Vegetarian">Vegetarian</option>
+              <option value="Non-vegetarian">Non-vegetarian</option>
+              <option value="Eggetarian">Eggetarian</option>
+              <option value="Vegan">Vegan</option>
+              <option value="Jain">Jain</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+
+        </div>
+
+        <label for="profileInjuries">Injuries</label>
+        <input id="profileInjuries" type="text" placeholder="e.g. lower back, left knee">
+
+        <label for="profileMedical">Medical conditions</label>
+        <input id="profileMedical" type="text" placeholder="Anything Luna should keep in mind">
+
+      </details>
+
+      <div class="top-actions">
+
+        <button
+          type="button"
+          id="saveProfileButton"
+          onclick="saveProfile()"
+        >
+          Save profile
+        </button>
+
+        <button
+          type="button"
+          id="cancelProfileButton"
+          class="secondary-button"
+          onclick="toggleProfileForm(false)"
+        >
+          Cancel
+        </button>
+
+      </div>
+
+    </div>
+
+  </div>
+
 
 
   <!-- INPUT -->
@@ -789,179 +1051,6 @@
     class="dashboard"
   >
 
-    <!-- TODAY VS TARGETS -->
-
-    <div
-      id="targetsCard"
-      class="card"
-    >
-
-      <div class="day-header">
-
-        <div>
-
-          <h2 style="margin-bottom:4px;">
-            Today
-          </h2>
-
-          <div
-            id="targetsSubtitle"
-            class="small"
-          ></div>
-
-        </div>
-
-        <button
-          type="button"
-          id="editProfileButton"
-          class="secondary-button"
-          onclick="toggleProfileForm()"
-        >
-          Edit profile
-        </button>
-
-      </div>
-
-      <div id="targetsContent"></div>
-
-      <div
-        id="profileForm"
-        class="profile-form"
-        style="display:none;"
-      >
-
-        <h3 style="margin-top:0;">
-          Your profile
-        </h3>
-
-        <div class="small" style="margin-bottom:14px;">
-          Used to estimate how much you burn in a day and set your daily targets. Set goal weight lower to lose, higher to gain, or the same to maintain.
-        </div>
-
-        <div class="form-grid">
-
-          <div>
-            <label for="profileName">Name</label>
-            <input id="profileName" type="text" autocomplete="name" placeholder="Optional">
-          </div>
-
-          <div>
-            <label for="profileGender">Gender</label>
-            <select id="profileGender">
-              <option value="">Select</option>
-              <option value="Female">Female</option>
-              <option value="Male">Male</option>
-              <option value="Other">Other / prefer not to say</option>
-            </select>
-          </div>
-
-          <div>
-            <label for="profileAge">Age</label>
-            <input id="profileAge" type="number" inputmode="numeric" min="10" max="100" placeholder="e.g. 32">
-          </div>
-
-          <div>
-            <label for="profileHeight">Height (cm)</label>
-            <input id="profileHeight" type="number" inputmode="decimal" min="100" max="250" placeholder="e.g. 172">
-          </div>
-
-          <div>
-            <label for="profileWeight">Current weight (kg)</label>
-            <input id="profileWeight" type="number" inputmode="decimal" min="25" max="300" step="0.1" placeholder="e.g. 74">
-          </div>
-
-          <div>
-            <label for="profileGoalWeight">Goal weight (kg)</label>
-            <input id="profileGoalWeight" type="number" inputmode="decimal" min="25" max="300" step="0.1" placeholder="Same as current to maintain">
-          </div>
-
-          <div>
-            <label for="profileActivity">Activity level</label>
-            <select id="profileActivity">
-              <option value="">Select</option>
-              <option value="Sedentary">Sedentary: mostly sitting, little exercise</option>
-              <option value="Light">Light: exercise 1–3 days a week</option>
-              <option value="Moderate">Moderate: exercise 3–5 days a week</option>
-              <option value="Active">Active: hard exercise 6–7 days a week</option>
-            </select>
-          </div>
-
-          <div>
-            <label for="profileSteps">Daily steps goal</label>
-            <input id="profileSteps" type="number" inputmode="numeric" min="1000" max="50000" step="500" placeholder="8000">
-          </div>
-
-          <div>
-            <label for="profileCustomCalories">Custom calorie target (kcal)</label>
-            <input id="profileCustomCalories" type="number" inputmode="numeric" min="1000" max="5000" step="50" placeholder="Optional, e.g. 1500">
-          </div>
-
-        </div>
-
-        <div class="small" style="margin-bottom:16px;">
-          Leave the custom calorie target empty to use the formula. Fill it in only if a coach or dietitian has given you a daily number.
-        </div>
-
-        <details class="quick-checkin" style="margin-top:0; margin-bottom:16px;">
-
-          <summary>More details (optional)</summary>
-
-          <div class="form-grid">
-
-            <div>
-              <label for="profileEmail">Email</label>
-              <input id="profileEmail" type="email" autocomplete="email" placeholder="Optional">
-            </div>
-
-            <div>
-              <label for="profileDiet">Dietary preference</label>
-              <select id="profileDiet">
-                <option value="">Select</option>
-                <option value="Vegetarian">Vegetarian</option>
-                <option value="Non-vegetarian">Non-vegetarian</option>
-                <option value="Eggetarian">Eggetarian</option>
-                <option value="Vegan">Vegan</option>
-                <option value="Jain">Jain</option>
-                <option value="Other">Other</option>
-              </select>
-            </div>
-
-          </div>
-
-          <label for="profileInjuries">Injuries</label>
-          <input id="profileInjuries" type="text" placeholder="e.g. lower back, left knee">
-
-          <label for="profileMedical">Medical conditions</label>
-          <input id="profileMedical" type="text" placeholder="Anything Luna should keep in mind">
-
-        </details>
-
-        <div class="top-actions">
-
-          <button
-            type="button"
-            id="saveProfileButton"
-            onclick="saveProfile()"
-          >
-            Save profile
-          </button>
-
-          <button
-            type="button"
-            id="cancelProfileButton"
-            class="secondary-button"
-            onclick="toggleProfileForm(false)"
-          >
-            Cancel
-          </button>
-
-        </div>
-
-      </div>
-
-    </div>
-
-
     <div class="card">
 
       <div class="day-header">
@@ -1035,7 +1124,7 @@
           </h2>
 
           <div class="small">
-            Based on your logged patterns.
+            Your last 7 days, compared with your targets.
           </div>
 
         </div>
@@ -1045,7 +1134,7 @@
           id="recommendButton"
           onclick="getRecommendations()"
         >
-          ✨ Get Luna's insights
+          ✨ See my week
         </button>
 
       </div>
@@ -2446,6 +2535,7 @@
   function renderDashboard(data) {
 
     byId("dashboard").style.display = "block";
+    byId("targetsCard").style.display = "block";
 
     byId("dashboardUser").textContent =
       `User: ${data.userId} · Last ${dashboardRange} days`;
@@ -2461,6 +2551,8 @@
     const filteredWellness = filterRowsByDates(wellness, dates);
 
     renderTargets(data);
+
+    renderStreak(foods, workouts, wellness);
 
     renderDashboardSummary(filteredFoods, filteredWorkouts, filteredWellness, dates);
 
@@ -2482,6 +2574,8 @@
     }
 
     renderRecentDays(filteredFoods, filteredWorkouts, filteredWellness, dates);
+
+    showCachedInsights();
 
     updateMissedBanner();
 
@@ -3149,6 +3243,99 @@
   }
 
 
+  /*
+   * ---------------------------------------------
+   * STREAK
+   * A day counts if anything was logged for it:
+   * food, workout or a check-in.
+   * ---------------------------------------------
+   */
+
+  function getLoggedDays(foods, workouts, wellness) {
+
+    const days = new Set();
+
+    [foods, workouts, wellness].forEach(function(rows) {
+      (rows || []).forEach(function(row) {
+        const key = dateKey(row["Date"]);
+        if (key) days.add(key);
+      });
+    });
+
+    return days;
+
+  }
+
+
+  function calculateStreak(loggedDays, today) {
+
+    const loggedToday = loggedDays.has(today);
+
+    // If today isn't logged yet, the streak is still alive
+    // until midnight, so count back from yesterday.
+    let cursor = loggedToday ? today : addDaysToKey(today, -1);
+    let current = 0;
+
+    while (loggedDays.has(cursor)) {
+      current++;
+      cursor = addDaysToKey(cursor, -1);
+    }
+
+    // Longest run within the history the dashboard loads.
+    let best = 0;
+    let run = 0;
+    let previous = null;
+
+    Array.from(loggedDays).sort().forEach(function(key) {
+      run = previous && addDaysToKey(previous, 1) === key ? run + 1 : 1;
+      best = Math.max(best, run);
+      previous = key;
+    });
+
+    return { current: current, best: Math.max(best, current), loggedToday: loggedToday };
+
+  }
+
+
+  function streakMessage(streak) {
+
+    const milestones = { 3: "3 days in a row. A habit is forming!", 7: "One full week! 🎉", 14: "Two weeks strong! 🎉", 21: "21 days. This is a habit now! 🎉", 30: "30 days! Amazing consistency! 🏆" };
+
+    if (streak.current === 0) {
+      return "Log anything today to start a streak.";
+    }
+
+    if (!streak.loggedToday) {
+      return "Log anything today to keep it going.";
+    }
+
+    return milestones[streak.current] || "Logged today ✓ Come back tomorrow to make it " + (streak.current + 1) + ".";
+
+  }
+
+
+  function renderStreak(foods, workouts, wellness) {
+
+    const streak = calculateStreak(
+      getLoggedDays(foods, workouts, wellness),
+      todayKey()
+    );
+
+    const badge = byId("streakBadge");
+
+    const days = streak.current === 1 ? "1-day streak" : streak.current + "-day streak";
+
+    badge.innerHTML = `
+      <span class="streak-count ${streak.current ? "" : "streak-zero"}">🔥 ${streak.current ? days : "No streak yet"}</span>
+      <span class="streak-note">
+        ${escapeHtml(streakMessage(streak))}
+        ${streak.best > streak.current ? ` · Best: ${streak.best} days` : ""}
+      </span>
+    `;
+
+  }
+
+
   function renderTargets(data) {
 
     const profile = data.profile;
@@ -3542,6 +3729,59 @@
    * ---------------------------------------------
    */
 
+  /*
+   * Insights are saved on this device for the day, so opening the
+   * app again doesn't call the AI (and cost money) every time.
+   */
+
+  function insightsCacheKey(userId) {
+    return "luna.insights." + userId + "." + todayKey();
+  }
+
+
+  function loadCachedInsights(userId) {
+
+    try {
+      const saved = localStorage.getItem(insightsCacheKey(userId));
+      return saved ? JSON.parse(saved) : null;
+    } catch (error) {
+      return null;
+    }
+
+  }
+
+
+  function saveCachedInsights(userId, data) {
+
+    try {
+      // Clear older days for this user first.
+      Object.keys(localStorage)
+        .filter(key => key.startsWith("luna.insights." + userId + "."))
+        .forEach(key => localStorage.removeItem(key));
+      localStorage.setItem(insightsCacheKey(userId), JSON.stringify(data));
+    } catch (error) {
+      // Private browsing: works, just doesn't remember.
+    }
+
+  }
+
+
+  function showCachedInsights() {
+
+    const userId = byId("userId").value.trim();
+    const cached = userId ? loadCachedInsights(userId) : null;
+
+    if (cached) {
+      renderRecommendations(cached);
+      byId("recommendButton").textContent = "↻ Refresh";
+    } else {
+      byId("recommendationContent").innerHTML = "";
+      byId("recommendButton").textContent = "✨ See my week";
+    }
+
+  }
+
+
   async function getRecommendations() {
 
     const userId = byId("userId").value.trim();
@@ -3559,7 +3799,7 @@
 
     card.style.display = "block";
 
-    content.innerHTML = `<div class="chart-empty">Looking at your recent patterns...</div>`;
+    content.innerHTML = `<div class="chart-empty">Looking at your week...</div>`;
 
     try {
 
@@ -3578,11 +3818,11 @@
         throw new Error(data.error || "Unable to generate insights.");
       }
 
-      recommendationData = data.recommendations;
+      recommendationData = data;
 
-      renderRecommendations(recommendationData);
+      saveCachedInsights(userId, data);
 
-      showStatus("Luna's insights are ready.", true, 2500);
+      renderRecommendations(data);
 
     } catch (error) {
 
@@ -3592,70 +3832,82 @@
         </div>
       `;
 
-      showStatus(error.message || "Unable to generate insights.");
-
     } finally {
 
       button.disabled = false;
-      button.textContent = "✨ Get Luna's insights";
+      button.textContent = "↻ Refresh";
 
     }
 
   }
 
 
-  function renderRecommendations(recommendations) {
+  function renderRecommendations(data) {
 
     const content = byId("recommendationContent");
+    const insights = data && data.insights;
 
-    if (!recommendations) {
-      content.innerHTML = `<div class="chart-empty">No recommendations available yet.</div>`;
+    if (!insights) {
+      content.innerHTML = `<div class="chart-empty">No insights available yet.</div>`;
       return;
     }
 
+    const arrows = { up: "▲", down: "▼", same: "●" };
+
     let html = "";
 
-    if (recommendations.summary) {
+    if (insights.headline) {
+      html += `<div class="insight-headline">${escapeHtml(insights.headline)}</div>`;
+    }
 
+    if (Array.isArray(data.tiles) && data.tiles.length) {
+
+      html += `<div class="insight-tiles">`;
+
+      data.tiles.forEach(function(tile) {
+        html += `
+          <div class="insight-tile">
+            <div class="metric-label">${escapeHtml(tile.label)}</div>
+            <div class="insight-tile-value">
+              ${escapeHtml(tile.value)}
+              ${tile.trend ? `<span class="trend trend-${tile.trend}" title="Compared with the week before">${arrows[tile.trend]}</span>` : ""}
+            </div>
+            ${tile.note ? `<div class="small">${escapeHtml(tile.note)}</div>` : ""}
+          </div>
+        `;
+      });
+
+      html += `</div>`;
+
+    }
+
+    const blocks = [
+      ["🎉", "Your win", insights.win, "insight-win"],
+      ["👀", "Keep an eye on", insights.watch, "insight-watch"],
+      ["👉", "Try tomorrow", insights.try_tomorrow, "insight-try"]
+    ];
+
+    blocks.forEach(function(block) {
+      if (!block[2]) return;
       html += `
-        <div class="recommendation-section">
-          <h3>Summary</h3>
-          <div class="recommendation-summary">
-            ${escapeHtml(recommendations.summary)}
+        <div class="insight-block ${block[3]}">
+          <div class="insight-icon">${block[0]}</div>
+          <div>
+            <div class="insight-title">${block[1]}</div>
+            <div>${escapeHtml(block[2])}</div>
           </div>
         </div>
       `;
+    });
 
-    }
-
-    function addList(title, items) {
-
-      if (!Array.isArray(items) || !items.length) {
-        return "";
-      }
-
-      return `
-        <div class="recommendation-section">
-          <h3>${title}</h3>
-          <ul class="recommendation-list">
-            ${items.slice(0, 3).map(item => `<li>${escapeHtml(item)}</li>`).join("")}
-          </ul>
-        </div>
-      `;
-
-    }
-
-    html += addList("What you're doing well", recommendations.positives);
-    html += addList("Patterns to notice", recommendations.patterns);
-    html += addList("Suggestions", recommendations.suggestions);
-
-    if (!html) {
-      html = `<div class="chart-empty">No recommendations available yet.</div>`;
+    if (data.stats && data.stats.period) {
+      html += `<div class="small" style="margin-top:12px;">Last 7 days: ${escapeHtml(shortDate(data.stats.period.from))} to ${escapeHtml(shortDate(data.stats.period.to))}. ▲▼ compare with the week before.</div>`;
     }
 
     content.innerHTML = html;
 
   }
+
 
 
   /*
