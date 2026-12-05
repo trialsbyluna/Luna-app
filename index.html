@@ -1493,7 +1493,7 @@
    * VOICE INPUT
    *
    * Keeps listening through pauses until the
-   * user taps Stop (or after ~15 seconds of
+   * user taps Stop (or after a minute of
    * silence). Spoken text is added to whatever
    * is already in the box, not replaced.
    * ---------------------------------------------
@@ -1507,13 +1507,18 @@
   // so there we listen in short bursts and restart.
   const isAndroid = /Android/i.test(navigator.userAgent);
 
-  const SILENCE_STOP_MS = 15000;
+  // Stop on our own only after a long silence. People pause
+  // between meals to think ("...and for lunch I had...").
+  const SILENCE_STOP_MS = 60000;
 
   let recognition = null;
   let wantListening = false;
   let voiceBaseText = "";
   let voiceFinalText = "";
+  let voiceInterimText = "";
   let lastSpeechAt = 0;
+  let restartFailures = 0;
+  let voiceStopReason = "";
 
 
   function joinText(first, second) {
@@ -1544,6 +1549,66 @@
   }
 
 
+  function showVoiceText() {
+
+    byId("note").value =
+      joinText(joinText(voiceBaseText, voiceFinalText), voiceInterimText);
+
+  }
+
+
+  // Words the browser hadn't finalised when a listening session
+  // ended used to be thrown away. Keep them instead.
+  function keepInterimText() {
+
+    if (voiceInterimText) {
+      voiceFinalText = joinText(voiceFinalText, voiceInterimText);
+      voiceInterimText = "";
+    }
+
+  }
+
+
+  function finishVoice(message) {
+
+    wantListening = false;
+
+    keepInterimText();
+    showVoiceText();
+
+    setVoiceUI(false);
+
+    if (message) {
+      showStatus(message, true, 10000);
+    }
+
+  }
+
+
+  function restartListening() {
+
+    if (!wantListening) return;
+
+    try {
+
+      recognition.start();
+
+    } catch (error) {
+
+      // Some browsers need a moment before they can listen again.
+      restartFailures++;
+
+      if (restartFailures <= 3) {
+        setTimeout(restartListening, 400 * restartFailures);
+      } else {
+        finishVoice("Voice paused. Tap Speak to carry on. Your text so far is kept.");
+      }
+
+    }
+
+  }
+
+
   if (SpeechRecognition) {
 
     recognition = new SpeechRecognition();
@@ -1553,6 +1618,7 @@
     recognition.lang = "en-IN";
 
     recognition.onstart = function() {
+      restartFailures = 0;
       setVoiceUI(true);
     };
 
@@ -1574,62 +1640,76 @@
 
       }
 
-      byId("note").value =
-        joinText(joinText(voiceBaseText, voiceFinalText), interim);
+      voiceInterimText = interim;
+
+      showVoiceText();
 
     };
 
     recognition.onerror = function(event) {
 
-      // "no-speech" and "aborted" happen during normal
-      // pauses; the end handler restarts listening.
-      if (event.error === "no-speech" || event.error === "aborted") {
+      // Normal during pauses, or a brief network blip:
+      // the end handler simply starts listening again.
+      if (
+        event.error === "no-speech" ||
+        event.error === "aborted" ||
+        event.error === "network"
+      ) {
         return;
       }
-
-      wantListening = false;
 
       if (
         event.error === "not-allowed" ||
         event.error === "service-not-allowed"
       ) {
-        showStatus(
-          "Microphone access is blocked. Allow the microphone for this site in your browser settings."
-        );
-        return;
+        voiceStopReason = "Microphone access is blocked. Allow the microphone for this site in your browser settings.";
+      } else if (event.error === "audio-capture") {
+        voiceStopReason = "Luna can't hear a microphone. Check it's connected and not in use by another app.";
+      } else {
+        voiceStopReason = "Voice input stopped (" + (event.error || "unknown error") + "). Tap Speak to carry on. Your text so far is kept.";
       }
 
-      showStatus(
-        "Voice input error: " + (event.error || "Unable to use microphone.")
-      );
+      wantListening = false;
 
     };
 
     recognition.onend = function() {
 
-      const stillTalking =
-        Date.now() - lastSpeechAt < SILENCE_STOP_MS;
+      keepInterimText();
+      showVoiceText();
 
-      if (wantListening && stillTalking) {
+      if (wantListening) {
 
-        try {
-          recognition.start();
+        if (Date.now() - lastSpeechAt < SILENCE_STOP_MS) {
+          setTimeout(restartListening, 150);
           return;
-        } catch (error) {
-          // Fall through and stop.
         }
+
+        finishVoice("Stopped listening after a minute of silence. Tap Speak to add more. Your text so far is kept.");
+        return;
 
       }
 
-      wantListening = false;
+      const reason = voiceStopReason;
+      voiceStopReason = "";
 
-      byId("note").value = joinText(voiceBaseText, voiceFinalText);
-
-      setVoiceUI(false);
+      finishVoice(reason);
 
     };
 
   }
+
+
+  // If the person types while Luna is listening, keep what they typed.
+  byId("note").addEventListener("input", function() {
+
+    if (wantListening) {
+      voiceBaseText = byId("note").value.trim();
+      voiceFinalText = "";
+      voiceInterimText = "";
+    }
+
+  });
 
 
   function toggleVoice() {
@@ -1655,7 +1735,10 @@
 
     voiceBaseText = byId("note").value.trim();
     voiceFinalText = "";
+    voiceInterimText = "";
+    voiceStopReason = "";
     lastSpeechAt = Date.now();
+    restartFailures = 0;
     wantListening = true;
 
     try {
@@ -1683,6 +1766,7 @@
     }
 
   }
+
 
 
   /*
