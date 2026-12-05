@@ -1415,11 +1415,12 @@ async function saveEntries(res, userId, entryDate, type, foods, workouts, wellne
 // -----------------------------------------
 
 const GEMINI_MODELS = [
-  // Main model. Reading food from a sentence needs little
-  // "thinking", and the default (medium) adds seconds per entry.
-  { name: "gemini-3.8-flash", thinkingLevel: "LOW", timeoutMs: 15000 },
-  // Faster backup if the main model is busy or slow.
-  { name: "gemini-3.5-flash-lite", thinkingLevel: null, timeoutMs: 15000 }
+  // Main model: Flash-Lite is built for fast data extraction, which is
+  // what reading an entry is. Flash took ~11 s per entry even on low
+  // thinking. The person checks every item on the confirm card anyway.
+  { name: "gemini-3.5-flash-lite", thinkingLevel: null, timeoutMs: 12000 },
+  // Backup if Flash-Lite is busy or slow.
+  { name: "gemini-3.8-flash", thinkingLevel: "LOW", timeoutMs: 20000 }
 ];
 
 async function callGeminiOnce(model, prompt, responseSchema, useThinkingLevel) {

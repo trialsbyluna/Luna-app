@@ -3462,49 +3462,104 @@
   }
 
 
-  async function deleteEntry(index) {
+  /*
+   * Deleting feels instant: the entry is removed from the screen
+   * straight away and the sheet is updated in the background.
+   * Deletes run one at a time, in order, because each one shifts
+   * the row numbers below it. If the sheet refuses, the entry is
+   * put back and the reason is shown.
+   */
+  let deleteQueue = Promise.resolve();
+
+  const ENTRY_LISTS = { food: "foods", workout: "workouts", wellness: "wellness" };
+
+
+  function removeEntryLocally(entry) {
+
+    const rows = dashboardData[ENTRY_LISTS[entry.type]] || [];
+    const position = rows.findIndex(row => row._row === entry.row);
+
+    if (position === -1) return null;
+
+    const removed = rows.splice(position, 1)[0];
+
+    // Rows below the deleted one move up by one in the sheet.
+    rows.forEach(function(row) {
+      if (row._row > entry.row) row._row--;
+    });
+
+    return { row: removed, position: position };
+
+  }
+
+
+  function restoreEntryLocally(entry, saved) {
+
+    const rows = dashboardData[ENTRY_LISTS[entry.type]] || [];
+
+    rows.forEach(function(row) {
+      if (row._row >= entry.row) row._row++;
+    });
+
+    rows.splice(saved.position, 0, saved.row);
+
+  }
+
+
+  function deleteEntry(index) {
 
     const entry = entryList[index];
     const userId = byId("userId").value.trim();
 
-    if (!entry || !userId) return;
+    if (!entry || !userId || !dashboardData) return;
 
-    showStatus("Deleting...");
-
-    try {
-
-      const response = await fetch("/api/delete", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          userId: userId,
-          type: entry.type,
-          row: entry.row,
-          date: entry.date,
-          name: entry.name
-        })
-      });
-
-      const data = await readJson(response);
-
-      if (!response.ok || !data.success) {
-        throw new Error(data.error || "Could not delete that entry.");
-      }
-
-      showStatus("Deleted.", true, 3000);
-
-    } catch (error) {
-
-      showStatus(error.message || "Could not delete that entry.");
-
-    }
+    const saved = removeEntryLocally(entry);
 
     confirmingEntry = null;
+    renderDashboard(dashboardData);
 
-    // Row numbers shift after a delete, so always reload fresh data.
-    await loadDashboard({ quiet: true });
+    if (!saved) return;
+
+    showStatus("Deleted.", true, 2500);
+
+    deleteQueue = deleteQueue.then(async function() {
+
+      try {
+
+        const response = await fetch("/api/delete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            userId: userId,
+            type: entry.type,
+            row: entry.row,
+            date: entry.date,
+            name: entry.name
+          })
+        });
+
+        const data = await readJson(response);
+
+        if (!response.ok || !data.success) {
+          throw new Error(data.error || "Could not delete that entry.");
+        }
+
+      } catch (error) {
+
+        restoreEntryLocally(entry, saved);
+        renderDashboard(dashboardData);
+
+        showStatus((error.message || "Could not delete that entry.") + " It has been put back.");
+
+        // Get fresh row numbers from the sheet.
+        loadDashboard({ quiet: true });
+
+      }
+
+    });
 
   }
+
 
 
   /*
