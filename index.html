@@ -603,6 +603,29 @@
       border-top: 1px solid #eee;
     }
 
+    .quick-add {
+      margin-bottom: 14px;
+    }
+
+    .quick-add-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: #666;
+      margin-bottom: 8px;
+    }
+
+    .quick-add-chips {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      flex-wrap: wrap;
+    }
+
+    .quick-chip {
+      white-space: nowrap;
+    }
+
     .streak {
       display: flex;
       align-items: center;
@@ -919,6 +942,11 @@
         Log for yesterday
       </button>
 
+    </div>
+
+    <div id="quickAdd" class="quick-add" style="display:none;">
+      <div class="quick-add-title">Quick add: tap, check, save</div>
+      <div id="quickAddChips" class="quick-add-chips"></div>
     </div>
 
     <label for="note">
@@ -2638,6 +2666,8 @@
 
     renderStreak(foods, workouts, wellness);
 
+    renderQuickAdd(foods);
+
     renderDashboardSummary(filteredFoods, filteredWorkouts, filteredWellness, dates);
 
     if (typeof Chart === "undefined") {
@@ -3323,6 +3353,205 @@
     if (goal === "maintain") return "Goal: maintain weight";
 
     return "";
+
+  }
+
+
+  /*
+   * ---------------------------------------------
+   * QUICK ADD (repeat a meal in one tap)
+   * Built from the person's own food log, so it
+   * needs no AI call: the numbers are what they
+   * saved before. It opens the same check card.
+   * ---------------------------------------------
+   */
+
+  let quickAddMeals = [];
+
+  // Column names can vary slightly ("Food Item" vs "Food"), so match loosely.
+  function rowValue(row, names) {
+
+    const wanted = names.map(name => name.toLowerCase().replace(/[^a-z]/g, ""));
+
+    for (const key of Object.keys(row || {})) {
+      if (wanted.includes(key.toLowerCase().replace(/[^a-z]/g, ""))) {
+        return row[key];
+      }
+    }
+
+    return "";
+
+  }
+
+
+  function rowToFood(row, mealType) {
+
+    // Notes were saved as "portion · Estimated (similar to X) · notes".
+    const parts = String(rowValue(row, ["Notes"]) || "").split(" · ").map(part => part.trim()).filter(Boolean);
+
+    let portion = "";
+    let estimated = false;
+    let similarTo = "";
+    const notes = [];
+
+    parts.forEach(function(part, index) {
+
+      const estimate = part.match(/^Estimated(?: \(similar to (.+)\))?$/);
+
+      if (estimate) {
+        estimated = true;
+        similarTo = estimate[1] || "";
+      } else if (index === 0 && /\d|katori|plate|bowl|cup|glass|piece|ladle|serving/i.test(part) && part.length <= 60) {
+        portion = part;
+      } else {
+        notes.push(part);
+      }
+
+    });
+
+    const number = value => Number(String(value ?? "").replace(/,/g, "")) || 0;
+
+    const food = {
+      meal_time: "",
+      meal_type: mealType,
+      food_item: String(rowValue(row, ["Food Item", "Food", "Item"]) || "").trim(),
+      portion: portion,
+      quantity_grams: number(rowValue(row, ["Quantity Grams", "Quantity (g)", "Quantity", "Grams"])),
+      calories: number(row["Calories"]),
+      protein: number(row["Protein"]),
+      carbs: number(rowValue(row, ["Carbs"])),
+      fat: number(rowValue(row, ["Fat"])),
+      fiber: number(rowValue(row, ["Fiber", "Fibre"])),
+      estimated: estimated,
+      similar_to: similarTo,
+      notes: notes.join(" · ")
+    };
+
+    food._base = Object.assign({}, food);
+
+    return food;
+
+  }
+
+
+  function buildQuickAddMeals(foods) {
+
+    const meals = {};
+
+    (foods || []).forEach(function(row) {
+
+      const date = dateKey(row["Date"]);
+      const item = String(rowValue(row, ["Food Item", "Food", "Item"]) || "").trim();
+
+      if (!date || !item) return;
+
+      const mealType = String(rowValue(row, ["Meal Type", "Meal"]) || "").trim().toLowerCase() || "meal";
+      const key = date + "|" + mealType;
+
+      meals[key] = meals[key] || { date: date, mealType: mealType, rows: [] };
+      meals[key].rows.push(row);
+
+    });
+
+    const list = Object.values(meals).map(function(meal) {
+      meal.signature = meal.rows
+        .map(row => String(rowValue(row, ["Food Item", "Food", "Item"])).trim().toLowerCase())
+        .sort()
+        .join(" + ");
+      return meal;
+    });
+
+    const chips = [];
+    const yesterday = addDaysToKey(todayKey(), -1);
+    const order = ["breakfast", "lunch", "snack", "dinner"];
+
+    // 1. Yesterday's meals.
+    list
+      .filter(meal => meal.date === yesterday)
+      .sort((a, b) => order.indexOf(a.mealType) - order.indexOf(b.mealType))
+      .forEach(function(meal) {
+        chips.push({
+          label: "↺ Yesterday's " + (meal.mealType === "meal" ? "food" : meal.mealType),
+          meal: meal
+        });
+      });
+
+    // 2. Meals logged on at least 2 days, most frequent first.
+    const counts = {};
+
+    list.forEach(function(meal) {
+      const entry = counts[meal.signature] || { count: 0, latest: meal };
+      entry.count++;
+      if (meal.date > entry.latest.date) entry.latest = meal;
+      counts[meal.signature] = entry;
+    });
+
+    const shown = new Set(chips.map(chip => chip.meal.signature));
+
+    Object.keys(counts)
+      .filter(signature => counts[signature].count >= 2 && !shown.has(signature))
+      .sort((a, b) => counts[b].count - counts[a].count)
+      .slice(0, 4)
+      .forEach(function(signature) {
+
+        const meal = counts[signature].latest;
+        const names = meal.rows.map(row => String(rowValue(row, ["Food Item", "Food", "Item"])).trim());
+        let label = names.join(", ");
+
+        if (label.length > 32) label = label.slice(0, 30) + "…";
+
+        chips.push({ label: "★ " + label, meal: meal });
+
+      });
+
+    return chips.slice(0, 7);
+
+  }
+
+
+  function renderQuickAdd(foods) {
+
+    quickAddMeals = buildQuickAddMeals(foods);
+
+    const box = byId("quickAdd");
+
+    if (!quickAddMeals.length) {
+      box.style.display = "none";
+      return;
+    }
+
+    byId("quickAddChips").innerHTML = quickAddMeals
+      .map((chip, index) => `<button type="button" class="chip quick-chip" onclick="openQuickAdd(${index})">${escapeHtml(chip.label)}</button>`)
+      .join("");
+
+    box.style.display = "block";
+
+  }
+
+
+  function openQuickAdd(index) {
+
+    const chip = quickAddMeals[index];
+    const userId = byId("userId").value.trim();
+
+    if (!chip) return;
+
+    if (!userId) {
+      showStatus("Please enter a User ID.");
+      return;
+    }
+
+    pendingEntry = {
+      userId: userId,
+      entryDate: getEntryDate(),
+      foods: chip.meal.rows.map(row => rowToFood(row, chip.meal.mealType === "meal" ? "" : chip.meal.mealType)),
+      workouts: [],
+      wellness: []
+    };
+
+    showStatus("", false);
+
+    renderPreview();
 
   }
 
