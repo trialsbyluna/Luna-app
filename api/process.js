@@ -214,6 +214,10 @@ For example:
 
 7. If no food exists, foods must be [].
 
+FOOD NOTES: leave notes empty unless the user added a detail that isn't
+captured elsewhere (e.g. "with ghee", "homemade", "no sugar"). Never repeat
+the food name or portion in notes.
+
 8. NEVER DROP A FOOD THE USER MENTIONED.
 Many users eat regional Indian home food (Karnataka, Tamil, Andhra, Kerala, Gujarati,
 Bengali, Marathi, Punjabi, etc.). If you are not fully sure of a dish, it is still food:
@@ -238,6 +242,7 @@ write it in portion with "(assumed)", e.g. "1 katori (assumed)".
 
 Use these Indian serving sizes for quantity_grams:
 1 katori / bowl of dal, curry, sabzi, gojju, sambar, rasam, curd = 150 g
+Chutney (coconut, tomato, mint etc.) with dosa/idli = 2 tbsp (30 g) unless they say a katori or bowl
 1 katori cooked rice = 150 g; 1 plate rice = 250 g
 1 ladle (karchi) = 60 g
 1 roti / chapati / phulka = 40 g; 1 paratha = 80 g; 1 puri = 25 g
@@ -276,6 +281,15 @@ Chicken curry, 1 katori (150 g): 250 kcal, 22 g protein
 Chicken biryani, 1 plate (300 g): 500 kcal, 22 g protein
 Banana, 1 medium (120 g): 105 kcal, 1.3 g protein
 Apple, 1 medium (150 g): 80 kcal, 0.4 g protein
+Neer dosa, 1 (50 g): 75 kcal, 1.5 g protein
+Set dosa, 1 (70 g): 130 kcal, 3 g protein
+Akki roti, 1 (80 g): 180 kcal, 3 g protein
+Ragi mudde, 1 ball (150 g): 180 kcal, 4 g protein
+Bisi bele bath, 1 plate (250 g): 350 kcal, 9 g protein
+Ven pongal, 1 katori (150 g): 220 kcal, 6 g protein
+Curd rice, 1 katori (150 g): 180 kcal, 5 g protein
+Lemon rice, 1 plate (200 g): 300 kcal, 5 g protein
+Potato chips (50 g): 270 kcal, 3 g protein
 
 -----------------------------------------
 WORKOUT
@@ -1166,6 +1180,26 @@ function normalizeFoods(list) {
         similar_to: cleanText(food.similar_to, 80),
         notes: cleanText(food.notes, 300)
       };
+
+    })
+    .map(function(food) {
+
+      // Gemini often repeats the item in notes ("4 neer dosa",
+      // "3 servings of rice"). Keep notes only when they add something.
+      const notes = food.notes.toLowerCase();
+      const item = food.food_item.toLowerCase();
+      const portion = food.portion.toLowerCase();
+      const firstWord = item.split(/\s+/)[0] || item;
+
+      if (
+        notes === portion ||
+        notes === item ||
+        (firstWord.length >= 3 && notes.includes(firstWord) && notes.length <= item.length + 25)
+      ) {
+        food.notes = "";
+      }
+
+      return food;
 
     })
     .filter(food => food.food_item !== "");
