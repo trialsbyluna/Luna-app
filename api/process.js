@@ -6,7 +6,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { userId, note, date, checkin, mode, entries } = req.body || {};
+    const { userId, note, date, checkin, mode, entries, bodyWeightKg } = req.body || {};
 
     if (!process.env.GOOGLE_SHEETS_WEBHOOK_URL) {
       return res.status(500).json({
@@ -61,7 +61,7 @@ export default async function handler(req, res) {
       }
 
       const foods = normalizeFoods(entries.foods);
-      const workouts = normalizeWorkouts(entries.workouts);
+      const workouts = normalizeWorkouts(entries.workouts, bodyWeightKg);
       const wellness = normalizeWellness(entries.wellness);
 
       if (!foods.length && !workouts.length && !wellness.length) {
@@ -245,6 +245,37 @@ Use these Indian serving sizes for quantity_grams:
 1 cup tea/coffee/milk = 150 ml; 1 glass = 250 ml
 1 piece of fruit = 120 g; 1 egg = 50 g
 quantity_grams must never be 0 for a food.
+
+STANDARD VALUES (use these so the same food always gets the same numbers):
+Scale them by the amount eaten. For foods not listed, estimate from the closest item.
+Idli, 1 medium (40 g): 58 kcal, 2 g protein
+Plain dosa, 1 (100 g): 170 kcal, 4 g protein
+Masala dosa, 1 (200 g): 380 kcal, 7 g protein
+Medu vada, 1 (50 g): 150 kcal, 4 g protein
+Sambar, 1 katori (150 g): 110 kcal, 5 g protein
+Rasam, 1 katori (150 g): 50 kcal, 2 g protein
+Coconut chutney, 2 tbsp (30 g): 70 kcal, 1 g protein
+Upma, 1 katori (150 g): 200 kcal, 5 g protein
+Poha, 1 plate (150 g): 250 kcal, 5 g protein
+Roti / chapati, 1 (40 g): 120 kcal, 3.5 g protein
+Plain paratha, 1 (80 g): 260 kcal, 5 g protein
+Aloo paratha, 1 (120 g): 300 kcal, 6 g protein
+Cooked white rice, 1 katori (150 g): 195 kcal, 4 g protein
+Dal (toor/moong), 1 katori (150 g): 150 kcal, 8 g protein
+Rajma, 1 katori (150 g): 200 kcal, 9 g protein
+Chole, 1 katori (150 g): 230 kcal, 9 g protein
+Paneer sabji, 1 katori (150 g): 300 kcal, 14 g protein
+Vegetable sabji / palya, 1 katori (150 g): 130 kcal, 3 g protein
+Curd, 1 katori (150 g): 90 kcal, 5 g protein
+Buttermilk, 1 glass (250 ml): 40 kcal, 2 g protein
+Tea with milk and sugar, 1 cup (150 ml): 90 kcal, 3 g protein
+Filter coffee with milk and sugar, 1 cup (150 ml): 100 kcal, 3 g protein
+Boiled egg, 1 (50 g): 75 kcal, 6 g protein
+Omelette, 2 eggs: 190 kcal, 12 g protein
+Chicken curry, 1 katori (150 g): 250 kcal, 22 g protein
+Chicken biryani, 1 plate (300 g): 500 kcal, 22 g protein
+Banana, 1 medium (120 g): 105 kcal, 1.3 g protein
+Apple, 1 medium (150 g): 80 kcal, 0.4 g protein
 
 -----------------------------------------
 WORKOUT
@@ -887,7 +918,7 @@ ${note}
     }
 
     const foods = normalizeFoods(result.foods);
-    const workouts = normalizeWorkouts(result.workouts);
+    const workouts = normalizeWorkouts(result.workouts, bodyWeightKg);
     const wellness = normalizeWellness(result.wellness);
 
     const type =
@@ -1142,40 +1173,78 @@ function normalizeFoods(list) {
 }
 
 
-function strengthCaloriesPerRep(exercise) {
+/*
+ * WORKOUT CALORIES
+ *
+ * Standard method: calories = MET x body weight (kg) x hours.
+ * MET is how hard an activity is compared with sitting still
+ * (values from the Compendium of Physical Activities).
+ *
+ * Strength: each logged row is one set, counted as about 2.5 minutes
+ * including rest (the body keeps working between sets). 20 sets for a
+ * 70 kg person comes out around 300 kcal; a 60-minute session ~350 kcal.
+ */
 
-  /*
-    Deliberately conservative. A normal set of 10–12 reps
-    plus rest burns roughly 6–12 kcal, so an 18-set gym
-    session comes out around 120–200 kcal. The old values
-    (3–5 kcal per rep) gave 600+ kcal for the same session.
-  */
+const MINUTES_PER_SET = 2.5;
+const DEFAULT_BODY_WEIGHT_KG = 70;
 
-  if (
-    exercise.includes("squat") ||
-    exercise.includes("deadlift") ||
-    exercise.includes("lunge") ||
-    exercise.includes("leg press")
-  ) {
-    return 0.9;
+function workoutMet(workout) {
+
+  const name = String(workout.exercise || "").toLowerCase();
+
+  if (workout.activity_type === "strength") {
+    if (/squat|deadlift|lunge|leg press|clean|snatch|thruster|burpee|kettlebell/.test(name)) return 6;
+    if (/circuit|crossfit|hiit/.test(name)) return 8;
+    return 5;
   }
 
-  if (
-    exercise.includes("row") ||
-    exercise.includes("pull") ||
-    exercise.includes("press") ||
-    exercise.includes("bench") ||
-    exercise.includes("push")
-  ) {
-    return 0.6;
+  const speed = Number(workout.speed) || 0;
+
+  if (/run|jog|sprint/.test(name)) return speed >= 6 ? Math.min(Math.max(speed, 6), 16) : 9;
+  if (/walk|hike|trek/.test(name)) {
+    if (Number(workout.incline) > 0) return 6;
+    return speed >= 5.5 ? 5 : 4;
+  }
+  if (/cycl|bike|spin/.test(name)) return 7;
+  if (/swim/.test(name)) return 7;
+  if (/skip|rope/.test(name)) return 11;
+  if (/hiit|crossfit|circuit|tabata/.test(name)) return 8;
+  if (/stair|stepper/.test(name)) return 8;
+  if (/dance|zumba|aerobic/.test(name)) return 6;
+  if (/badminton|tennis|football|cricket|basketball|squash|sport/.test(name)) return 6;
+  if (/elliptical|cross trainer|rowing/.test(name)) return 5.5;
+  if (/pilates/.test(name)) return 3;
+  if (/yoga|stretch|mobility/.test(name)) return 2.5;
+
+  return 5;
+
+}
+
+function cleanBodyWeight(value) {
+  const weight = Number(value);
+  return Number.isFinite(weight) && weight >= 30 && weight <= 250 ? weight : DEFAULT_BODY_WEIGHT_KG;
+}
+
+function estimateWorkoutCalories(workout, bodyWeightKg) {
+
+  const kcalPerMinute = workoutMet(workout) * cleanBodyWeight(bodyWeightKg) / 60;
+
+  // A session with minutes is counted by time.
+  if (workout.duration_mins > 0) {
+    return Math.round(workout.duration_mins * kcalPerMinute);
   }
 
-  return 0.5;
+  // Otherwise each strength row is one set.
+  if (workout.activity_type === "strength") {
+    return Math.round(MINUTES_PER_SET * kcalPerMinute);
+  }
+
+  return 0;
 
 }
 
 
-function normalizeWorkouts(list) {
+function normalizeWorkouts(list, bodyWeightKg) {
 
   if (!Array.isArray(list)) {
     return [];
@@ -1206,49 +1275,22 @@ function normalizeWorkouts(list) {
         estimated_workout_calories: 0
       };
 
-      // A general session with no details ("upper body workout",
-      // "did gym today") used to count as 0 kcal. Assume 30 minutes
-      // and say so; the person can change the minutes before saving.
+      // A general session with no details ("upper body workout")
+      // is assumed to be 30 minutes, and the card says so.
       let assumed = "";
 
       if (
         workout.activity_type === "strength" &&
+        workout.set_number === 0 &&
         workout.reps_completed === 0 &&
         workout.duration_mins === 0
       ) {
-        if (workout.set_number > 0) {
-          workout.reps_completed = 10;
-          assumed = "Reps assumed (10)";
-        } else {
-          workout.duration_mins = 30;
-          assumed = "Time assumed (30 min)";
-        }
+        workout.duration_mins = 30;
+        assumed = "Time assumed (30 min)";
       }
 
-      // Deterministic calorie estimate: same input, same result.
-      if (workout.activity_type === "strength" && workout.reps_completed > 0) {
-
-        workout.estimated_workout_calories = Math.round(
-          workout.reps_completed *
-          strengthCaloriesPerRep(workout.exercise.toLowerCase())
-        );
-
-      } else if (workout.activity_type === "strength") {
-
-        // Strength session by time: about 4 kcal per minute
-        // (rest between sets included). 45 min = 180 kcal.
-        workout.estimated_workout_calories = Math.round(
-          workout.duration_mins * 4
-        );
-
-      } else {
-
-        // Cardio: 5 kcal per minute. 30 min walking = 150 kcal.
-        workout.estimated_workout_calories = Math.round(
-          workout.duration_mins * 5
-        );
-
-      }
+      // Deterministic estimate: same input, same result.
+      workout.estimated_workout_calories = estimateWorkoutCalories(workout, bodyWeightKg);
 
       // Keep only short structured details in notes.
       const detailParts = [];
@@ -1473,7 +1515,9 @@ async function callGeminiOnce(model, prompt, responseSchema, useThinkingLevel) {
 
   const generationConfig = {
     responseMimeType: "application/json",
-    responseSchema: responseSchema
+    responseSchema: responseSchema,
+    // No randomness: the same entry should give the same numbers.
+    temperature: 0
   };
 
   if (useThinkingLevel && model.thinkingLevel) {

@@ -208,6 +208,16 @@
       font-size: 15px;
     }
 
+    .match-tag {
+      display: inline-block;
+      margin-top: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #ecfdf3;
+      color: #067647;
+      font-size: 12px;
+    }
+
     .estimate-tag {
       display: inline-block;
       margin-top: 6px;
@@ -2041,7 +2051,8 @@
             userId: userId,
             note: note,
             date: entryDate,
-            mode: "preview"
+            mode: "preview",
+            bodyWeightKg: profileWeight()
           })
         }
       ).finally(() => slowTimers.forEach(clearTimeout));
@@ -2058,6 +2069,7 @@
         userId: userId,
         entryDate: data.entryDate || entryDate,
         foods: (data.foods || []).map(function(food) {
+          matchEarlierEntry(food);
           // Keep the original numbers so changing grams can scale them.
           return Object.assign({}, food, { _base: Object.assign({}, food) });
         }),
@@ -2078,6 +2090,43 @@
       button.disabled = false;
 
     }
+
+  }
+
+
+  /*
+   * If the person has logged this exact food before, use the same
+   * calories per gram as last time, so "Idli" doesn't change from
+   * day to day. Scaled to today's amount.
+   */
+  function matchEarlierEntry(food) {
+
+    if (!dashboardData || !Array.isArray(dashboardData.foods)) return;
+
+    const name = String(food.food_item || "").trim().toLowerCase();
+    const grams = Number(food.quantity_grams) || 0;
+
+    if (!name || grams <= 0) return;
+
+    const earlier = dashboardData.foods
+      .filter(row =>
+        String(rowValue(row, ["Food Item", "Food", "Item"]) || "").trim().toLowerCase() === name &&
+        Number(rowValue(row, ["Quantity Grams", "Quantity (g)", "Quantity", "Grams"])) > 0 &&
+        Number(row["Calories"]) > 0
+      )
+      .sort((a, b) => String(dateKey(b["Date"])).localeCompare(String(dateKey(a["Date"]))) || (b._row || 0) - (a._row || 0))[0];
+
+    if (!earlier) return;
+
+    const ratio = grams / Number(rowValue(earlier, ["Quantity Grams", "Quantity (g)", "Quantity", "Grams"]));
+    const value = field => Number(String(rowValue(earlier, [field]) ?? "").replace(/,/g, "")) || 0;
+
+    food.calories = Math.round(value("Calories") * ratio);
+    ["protein", "carbs", "fat", "fiber"].forEach(function(field) {
+      food[field] = Math.round(value(field.charAt(0).toUpperCase() + field.slice(1)) * ratio * 10) / 10;
+    });
+
+    food.matched_date = dateKey(earlier["Date"]);
 
   }
 
@@ -2182,10 +2231,11 @@
               <div class="preview-numbers">
                 ${formatNumber(food.calories)} kcal · ${formatNumber(food.protein)} g protein
               </div>
-              ${food.estimated ? `
+              ${food.matched_date ? `
+                <div class="match-tag">Same as your entry on ${escapeHtml(shortDate(food.matched_date))}</div>` : (food.estimated ? `
                 <div class="estimate-tag">
                   Estimated${food.similar_to ? `, similar to ${escapeHtml(food.similar_to)}` : ""}
-                </div>` : ""}
+                </div>` : "")}
             </div>
             <div class="preview-edit">
               <label class="grams-label" for="previewGrams${index}">Grams</label>
@@ -2239,7 +2289,7 @@
         parts.push("about " + formatNumber(workout.estimated_workout_calories) + " kcal burned");
 
         // Sessions counted by time get an editable minutes box.
-        const byTime = !(Number(workout.reps_completed) > 0);
+        const byTime = Number(workout.duration_mins) > 0 || !(Number(workout.set_number) > 0 || Number(workout.reps_completed) > 0);
         const assumedTime = /Time assumed/.test(workout.notes || "");
 
         html += `
@@ -2398,6 +2448,47 @@
   }
 
 
+  // Weight from the profile, used for workout calorie estimates.
+  function profileWeight() {
+    const profile = dashboardData && dashboardData.profile;
+    return profile ? numberOrNull(profile.currentWeight) : null;
+  }
+
+
+  // Same MET table as api/process.js, so the card matches what is saved.
+  function workoutMet(workout) {
+
+    const name = String(workout.exercise || "").toLowerCase();
+
+    if (workout.activity_type === "strength") {
+      if (/squat|deadlift|lunge|leg press|clean|snatch|thruster|burpee|kettlebell/.test(name)) return 6;
+      if (/circuit|crossfit|hiit/.test(name)) return 8;
+      return 5;
+    }
+
+    const speed = Number(workout.speed) || 0;
+
+    if (/run|jog|sprint/.test(name)) return speed >= 6 ? Math.min(Math.max(speed, 6), 16) : 9;
+    if (/walk|hike|trek/.test(name)) {
+      if (Number(workout.incline) > 0) return 6;
+      return speed >= 5.5 ? 5 : 4;
+    }
+    if (/cycl|bike|spin/.test(name)) return 7;
+    if (/swim/.test(name)) return 7;
+    if (/skip|rope/.test(name)) return 11;
+    if (/hiit|crossfit|circuit|tabata/.test(name)) return 8;
+    if (/stair|stepper/.test(name)) return 8;
+    if (/dance|zumba|aerobic/.test(name)) return 6;
+    if (/badminton|tennis|football|cricket|basketball|squash|sport/.test(name)) return 6;
+    if (/elliptical|cross trainer|rowing/.test(name)) return 5.5;
+    if (/pilates/.test(name)) return 3;
+    if (/yoga|stretch|mobility/.test(name)) return 2.5;
+
+    return 5;
+
+  }
+
+
   function changePreviewMinutes(index, value) {
 
     const workout = pendingEntry && pendingEntry.workouts[index];
@@ -2413,9 +2504,11 @@
 
     workout.duration_mins = Math.round(minutes);
 
-    // Same rates as the server: strength ~4 kcal/min, cardio ~5 kcal/min.
+    const weight = profileWeight();
+    const kg = weight && weight >= 30 && weight <= 250 ? weight : 70;
+
     workout.estimated_workout_calories = Math.round(
-      workout.duration_mins * (workout.activity_type === "cardio" ? 5 : 4)
+      workout.duration_mins * workoutMet(workout) * kg / 60
     );
 
     workout.notes = String(workout.notes || "")
@@ -2492,6 +2585,7 @@
             userId: entry.userId,
             date: entry.entryDate,
             mode: "save",
+            bodyWeightKg: profileWeight(),
             entries: {
               foods: entry.foods.map(function(food) {
                 const copy = Object.assign({}, food);
