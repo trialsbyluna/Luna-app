@@ -1506,6 +1506,8 @@ async function saveEntries(res, userId, entryDate, type, foods, workouts, wellne
 
   if (!sheetsResponse.ok || !sheetsData.success) {
 
+    console.error(`[luna] save FAILED for ${userId} (${entryDate}): ${String(sheetsData.error || sheetsResponse.status).substring(0, 200)}`);
+
     return res.status(500).json({
       error: sheetsData.error || "Google Sheets rejected the request.",
       debug: {
@@ -1515,6 +1517,12 @@ async function saveEntries(res, userId, entryDate, type, foods, workouts, wellne
     });
 
   }
+
+  // One line per save, so "did it save?" can be checked in Vercel's logs.
+  console.log(
+    `[luna] saved for ${userId} (${entryDate}): ` +
+    `${foods.length} food, ${workouts.length} workout, ${wellness.length} check-in`
+  );
 
   return res.status(200).json({
     success: true,

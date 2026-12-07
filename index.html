@@ -266,6 +266,32 @@
       margin-top: 18px;
     }
 
+    .unsaved-bar {
+      position: fixed;
+      left: 12px;
+      right: 12px;
+      bottom: 14px;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: #1f1f2e;
+      color: white;
+      border-radius: 14px;
+      padding: 10px 12px 10px 16px;
+      box-shadow: 0 6px 24px rgba(0,0,0,.2);
+      font-weight: 600;
+      max-width: 640px;
+      margin: 0 auto;
+    }
+
+    .unsaved-bar button {
+      background: #ffb547;
+      color: #1f1f2e;
+      padding: 10px 14px;
+    }
+
     .duplicate-note {
       margin-top: 16px;
       background: #fffaeb;
@@ -2042,7 +2068,7 @@
 
     try {
 
-      const response = await fetch(
+      const requestPreview = () => fetch(
         "/api/process",
         {
           method: "POST",
@@ -2055,7 +2081,20 @@
             bodyWeightKg: profileWeight()
           })
         }
-      ).finally(() => slowTimers.forEach(clearTimeout));
+      );
+
+      let response = await requestPreview();
+
+      // Gemini is sometimes overloaded for a few seconds. Try once more
+      // on our own instead of making the person tap again.
+      if (response.status === 503) {
+        slowTimers.forEach(clearTimeout);
+        showStatus("Gemini is busy right now, trying again...");
+        await new Promise(resolve => setTimeout(resolve, 4000));
+        response = await requestPreview();
+      }
+
+      slowTimers.forEach(clearTimeout);
 
       const data = await readJson(response);
 
@@ -2083,7 +2122,8 @@
 
     } catch (error) {
 
-      showStatus(error.message || "Something went wrong.");
+      slowTimers.forEach(clearTimeout);
+      showStatus((error.message || "Something went wrong.") + " Your text is still in the box, so you can just tap Log again.");
 
     } finally {
 
@@ -2411,7 +2451,36 @@
     results.style.display = "block";
     results.scrollIntoView({ behavior: "smooth", block: "start" });
 
+    updateUnsavedBar();
+
   }
+
+
+  // While a check card is waiting, keep a reminder pinned to the bottom
+  // of the screen: people assumed "Log entry" had already saved.
+  function updateUnsavedBar() {
+
+    const bar = byId("unsavedBar");
+    const waiting = Boolean(pendingEntry) &&
+      (pendingEntry.foods.length + pendingEntry.workouts.length + pendingEntry.wellness.length) > 0;
+
+    bar.style.display = waiting ? "flex" : "none";
+
+  }
+
+
+  function scrollToConfirm() {
+    const button = byId("confirmButton");
+    if (button) button.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+
+  window.addEventListener("beforeunload", function(event) {
+    if (pendingEntry) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+  });
 
 
   function changePreviewGrams(index, value) {
@@ -2552,6 +2621,7 @@
   function cancelPreview() {
 
     pendingEntry = null;
+    byId("unsavedBar").style.display = "none";
 
     byId("results").style.display = "none";
     byId("resultContent").innerHTML = "";
@@ -2607,6 +2677,7 @@
 
       saved = true;
       pendingEntry = null;
+      updateUnsavedBar();
 
       const savedDate = data.entryDate || entry.entryDate;
 
@@ -2873,6 +2944,8 @@
    * ---------------------------------------------
    */
 
+  let lastLoadedUserId = "";
+
   async function loadDashboard(options = {}) {
 
     const quiet = options.quiet === true;
@@ -2911,6 +2984,17 @@
       }
 
       rememberUserId(userId);
+
+      // Switching to another User ID: clear anything left on screen from
+      // the previous person (the "Saved" card, an unsaved check card).
+      if (lastLoadedUserId && lastLoadedUserId !== userId) {
+        cancelPreview();
+        openDays.clear();
+        confirmingEntry = null;
+        showStatus("", false);
+      }
+
+      lastLoadedUserId = userId;
 
       dashboardData = data;
 
@@ -4890,6 +4974,11 @@
   }
 
 </script>
+
+<div id="unsavedBar" class="unsaved-bar" style="display:none;">
+  <span>Not saved yet</span>
+  <button type="button" onclick="scrollToConfirm()">Confirm &amp; save ↑</button>
+</div>
 
 </body>
 
