@@ -256,6 +256,17 @@
       margin-top: 18px;
     }
 
+    .duplicate-note {
+      margin-top: 16px;
+      background: #fffaeb;
+      border: 1px solid #fde4a8;
+      color: #7a4b00;
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
     .dashboard {
       display: none;
     }
@@ -2097,6 +2108,46 @@
   }
 
 
+  /*
+   * Foods in this entry that are already saved for the same day and
+   * meal. Saving them again would count them twice, so the card asks.
+   */
+  function findDuplicateFoods(entry) {
+
+    if (!dashboardData || !Array.isArray(dashboardData.foods)) return [];
+
+    const key = text => String(text || "").trim().toLowerCase();
+    const matches = [];
+
+    entry.foods.forEach(function(food) {
+
+      dashboardData.foods.forEach(function(row) {
+
+        if (dateKey(row["Date"]) !== entry.entryDate) return;
+        if (key(rowValue(row, ["Food Item", "Food", "Item"])) !== key(food.food_item)) return;
+
+        const rowMeal = key(rowValue(row, ["Meal Type", "Meal"]));
+        const foodMeal = key(food.meal_type);
+
+        if (rowMeal && foodMeal && rowMeal !== foodMeal) return;
+        if (!row._row || matches.some(match => match.row === row._row)) return;
+
+        matches.push({
+          row: row._row,
+          name: String(rowValue(row, ["Food Item", "Food", "Item"])).trim(),
+          meal: rowMeal,
+          calories: Number(row["Calories"]) || 0
+        });
+
+      });
+
+    });
+
+    return matches;
+
+  }
+
+
   function renderPreview() {
 
     const results = byId("results");
@@ -2107,8 +2158,8 @@
 
     let html = `
       <div class="small entry-date-note">
-        Nothing is saved yet. Check it, fix anything that's off, then tap
-        <strong>Confirm &amp; save</strong>. For ${escapeHtml(friendlyDate(entry.entryDate).toLowerCase())}.
+        Nothing is saved yet. Check it, fix anything that's off, then save.
+        For ${escapeHtml(friendlyDate(entry.entryDate).toLowerCase())}.
       </div>
     `;
 
@@ -2187,13 +2238,30 @@
 
         parts.push("about " + formatNumber(workout.estimated_workout_calories) + " kcal burned");
 
+        // Sessions counted by time get an editable minutes box.
+        const byTime = !(Number(workout.reps_completed) > 0);
+        const assumedTime = /Time assumed/.test(workout.notes || "");
+
         html += `
           <div class="preview-row">
             <div class="preview-main">
               <strong>${escapeHtml(workout.exercise)}</strong>
               <div class="small">${parts.join(" · ")}</div>
+              ${assumedTime ? `<div class="estimate-tag">Time not given, assumed 30 min. Change it if needed.</div>` : ""}
             </div>
             <div class="preview-edit">
+              ${byTime ? `
+                <label class="grams-label" for="previewMinutes${index}">Minutes</label>
+                <input
+                  id="previewMinutes${index}"
+                  class="grams-input"
+                  type="number"
+                  inputmode="numeric"
+                  min="1"
+                  max="600"
+                  value="${Math.round(Number(workout.duration_mins) || 0) || ""}"
+                  onchange="changePreviewMinutes(${index}, this.value)"
+                >` : ""}
               <button type="button" class="remove-button" onclick="removePreviewItem('workouts', ${index})">Remove</button>
             </div>
           </div>
@@ -2247,9 +2315,37 @@
       html += `<div class="small" style="margin-top:12px;">Everything has been removed. Edit your text above and tap Log again, or cancel.</div>`;
     }
 
+    const duplicates = nothingLeft ? [] : findDuplicateFoods(entry);
+
+    if (duplicates.length) {
+
+      const names = duplicates
+        .map(d => escapeHtml(d.name) + (d.meal ? " (" + escapeHtml(d.meal) + ")" : ""))
+        .join(", ");
+
+      html += `
+        <div class="duplicate-note">
+          <strong>Already saved for ${escapeHtml(friendlyDate(entry.entryDate).toLowerCase())}:</strong> ${names}.
+          Saving again would count ${duplicates.length === 1 ? "it" : "them"} twice.
+        </div>
+        <div class="top-actions preview-actions">
+          <button type="button" id="confirmButton" onclick="confirmEntry('replace')">
+            Save &amp; replace earlier
+          </button>
+          <button type="button" class="secondary-button" onclick="confirmEntry('add')">
+            Save as extra
+          </button>
+          <button type="button" class="secondary-button" onclick="cancelPreview()">
+            Cancel
+          </button>
+        </div>
+      `;
+
+    }
+
     html += `
-      <div class="top-actions preview-actions">
-        <button type="button" id="confirmButton" onclick="confirmEntry()" ${nothingLeft ? "disabled" : ""}>
+      <div class="top-actions preview-actions" ${duplicates.length ? 'style="display:none;"' : ""}>
+        <button type="button" ${duplicates.length ? "" : 'id="confirmButton"'} onclick="confirmEntry()" ${nothingLeft ? "disabled" : ""}>
           Confirm &amp; save
         </button>
         <button type="button" class="secondary-button" onclick="editEntryText()">
@@ -2302,6 +2398,36 @@
   }
 
 
+  function changePreviewMinutes(index, value) {
+
+    const workout = pendingEntry && pendingEntry.workouts[index];
+
+    if (!workout) return;
+
+    const minutes = Number(value);
+
+    if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 600) {
+      renderPreview();
+      return;
+    }
+
+    workout.duration_mins = Math.round(minutes);
+
+    // Same rates as the server: strength ~4 kcal/min, cardio ~5 kcal/min.
+    workout.estimated_workout_calories = Math.round(
+      workout.duration_mins * (workout.activity_type === "cardio" ? 5 : 4)
+    );
+
+    workout.notes = String(workout.notes || "")
+      .split(" | ")
+      .filter(part => !/Time assumed/.test(part))
+      .join(" | ");
+
+    renderPreview();
+
+  }
+
+
   function removePreviewItem(type, index) {
 
     if (!pendingEntry) return;
@@ -2340,11 +2466,14 @@
   }
 
 
-  async function confirmEntry() {
+  async function confirmEntry(duplicateChoice) {
 
     if (!pendingEntry) return;
 
     const entry = pendingEntry;
+
+    // Rows to remove after saving, when the person chose to replace.
+    const replaceRows = duplicateChoice === "replace" ? findDuplicateFoods(entry) : [];
     const button = byId("confirmButton");
 
     button.disabled = true;
@@ -2397,10 +2526,41 @@
 
       byId("note").value = "";
 
+      // New rows are added at the bottom of the sheet, so the earlier
+      // rows keep their numbers. Delete from the bottom up so each
+      // delete doesn't shift the next one.
+      const rowsToDelete = replaceRows.slice().sort((a, b) => b.row - a.row);
+
+      for (const old of rowsToDelete) {
+        try {
+          await fetch("/api/delete", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              userId: entry.userId,
+              type: "food",
+              row: old.row,
+              date: entry.entryDate,
+              name: old.name
+            })
+          });
+        } catch (error) {
+          // The new entry is saved either way; the dashboard refresh shows what's left.
+        }
+      }
+
+      if (rowsToDelete.length) {
+        showStatus(
+          "Saved, and replaced " + rowsToDelete.length + " earlier " + (rowsToDelete.length === 1 ? "item" : "items") + ".",
+          true,
+          4000
+        );
+      }
+
     } catch (error) {
 
       button.disabled = false;
-      button.textContent = "Confirm & save";
+      button.textContent = duplicateChoice === "replace" ? "Save & replace earlier" : "Confirm & save";
 
       showStatus(
         (error.message || "Something went wrong.") +
@@ -3955,6 +4115,33 @@
   }
 
 
+  function workoutTodayHtml(rows) {
+
+    const burned = Math.round(sumField(rows, "Estimated Workout Calories"));
+    const minutes = Math.round(sumField(rows, "Duration Mins"));
+
+    const names = [];
+    rows.forEach(function(row) {
+      const name = String(row["Exercise"] || "").trim();
+      if (name && !names.includes(name)) names.push(name);
+    });
+
+    const note = rows.length
+      ? escapeHtml(names.slice(0, 3).join(", ") + (names.length > 3 ? "…" : "")) +
+        (minutes > 0 ? " · " + formatNumber(minutes) + " min" : "")
+      : "No workout logged yet";
+
+    return `
+      <div class="target-item">
+        <div class="metric-label">Burned in workouts</div>
+        <div class="target-numbers">${rows.length ? "~" + formatNumber(burned) : "0"} <span class="small">kcal</span></div>
+        <div class="small target-note">${note}</div>
+      </div>
+    `;
+
+  }
+
+
   function renderTargets(data) {
 
     const profile = data.profile;
@@ -3971,6 +4158,9 @@
     const wellnessToday = mergeWellnessRows(todaysWellness);
     const steps = wellnessToday.steps || 0;
 
+    const todaysWorkouts = (data.workouts || []).filter(row => dateKey(row["Date"]) === today);
+    const workoutTile = workoutTodayHtml(todaysWorkouts);
+
     if (!profile) {
 
       subtitle.textContent = "Add your profile to get daily targets.";
@@ -3985,6 +4175,7 @@
           ${progressItem("Calories today", calories, null, "kcal")}
           ${progressItem("Protein today", protein, null, "g")}
           ${progressItem("Steps today", steps, 8000, "", { reachedNote: "Goal reached" })}
+          ${workoutTile}
         </div>
       `;
 
@@ -4041,6 +4232,8 @@
     html += progressItem("Steps today", steps, targets.steps, "", {
       reachedNote: "Steps goal reached"
     });
+
+    html += workoutTile;
 
     const weight = numberOrNull(profile.currentWeight);
 

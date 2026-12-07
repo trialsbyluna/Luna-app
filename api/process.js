@@ -73,6 +73,15 @@ export default async function handler(req, res) {
       return saveEntries(res, userId, today, "confirmed", foods, workouts, wellness);
     }
 
+    // A page opened before the "check before saving" update would save
+    // straight away, which caused duplicate entries when people retried.
+    // Ask those pages to refresh instead.
+    if (mode !== "preview") {
+      return res.status(409).json({
+        error: "Luna has been updated. Please refresh this page (pull down to refresh, or Cmd+Shift+R) and log again. Nothing was saved."
+      });
+    }
+
     if (!note || !note.trim()) {
       return res.status(400).json({
         error: "Please enter what happened."
@@ -349,6 +358,13 @@ weight_basis = "unknown"
 set_result = ""
 
 -----------------------------------------
+GENERAL WORKOUT SESSIONS
+If the user mentions a workout without listing exercises
+("upper body workout", "leg day", "did gym", "1 hour gym", "yoga for 40 minutes"),
+still log ONE workout row: exercise = what they said (e.g. "Upper body workout"),
+activity_type = "strength" (or "cardio" for walking, running, cycling, swimming,
+dancing, sports), duration_mins if they gave a time, otherwise 0.
+
 WORKOUT CALORIES
 -----------------------------------------
 
@@ -922,8 +938,7 @@ ${note}
 
     }
 
-    // Older versions of the page save straight away.
-    return saveEntries(res, userId, today, type, foods, workouts, wellness);
+    return res.status(400).json({ error: "Unknown request." });
 
   } catch (error) {
 
@@ -1191,12 +1206,39 @@ function normalizeWorkouts(list) {
         estimated_workout_calories: 0
       };
 
+      // A general session with no details ("upper body workout",
+      // "did gym today") used to count as 0 kcal. Assume 30 minutes
+      // and say so; the person can change the minutes before saving.
+      let assumed = "";
+
+      if (
+        workout.activity_type === "strength" &&
+        workout.reps_completed === 0 &&
+        workout.duration_mins === 0
+      ) {
+        if (workout.set_number > 0) {
+          workout.reps_completed = 10;
+          assumed = "Reps assumed (10)";
+        } else {
+          workout.duration_mins = 30;
+          assumed = "Time assumed (30 min)";
+        }
+      }
+
       // Deterministic calorie estimate: same input, same result.
-      if (workout.activity_type === "strength") {
+      if (workout.activity_type === "strength" && workout.reps_completed > 0) {
 
         workout.estimated_workout_calories = Math.round(
           workout.reps_completed *
           strengthCaloriesPerRep(workout.exercise.toLowerCase())
+        );
+
+      } else if (workout.activity_type === "strength") {
+
+        // Strength session by time: about 4 kcal per minute
+        // (rest between sets included). 45 min = 180 kcal.
+        workout.estimated_workout_calories = Math.round(
+          workout.duration_mins * 4
         );
 
       } else {
@@ -1227,6 +1269,10 @@ function normalizeWorkouts(list) {
 
         workout.notes = detailParts.join(" | ");
 
+      }
+
+      if (assumed && !workout.notes.includes("assumed")) {
+        workout.notes = workout.notes ? workout.notes + " | " + assumed : assumed;
       }
 
       return workout;
