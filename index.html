@@ -12,6 +12,10 @@
 
   <title>Luna</title>
 
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,600,100&display=swap" rel="stylesheet">
+
   <!-- Chart.js for dashboard charts -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
@@ -783,20 +787,234 @@
 
     }
 
-  </style>
+  
+    /* ===========================================================
+       PASTEL "MOONLIT" THEME
+       Lilac page, white cards, plum ink. Each kind of data has its
+       own soft colour: peach = calories/streak, mint = protein and
+       goals reached, sky = steps/water, butter = tips and warnings.
+       =========================================================== */
+
+    :root {
+      --page: #f3f0fa;
+      --card: #ffffff;
+      --ink: #2b2440;
+      --ink-soft: #6c6482;
+      --line: #ebe6f5;
+      --violet: #6b5ba8;
+      --violet-soft: #ece8f8;
+      --peach: #ffe7d6;
+      --peach-ink: #a4501e;
+      --peach-bar: #f5a56f;
+      --mint: #ddf3ea;
+      --mint-ink: #1f7a5a;
+      --mint-bar: #58c09a;
+      --sky: #ddeefb;
+      --sky-ink: #2c6a9a;
+      --sky-bar: #6fb1e3;
+      --butter: #fff4cc;
+      --butter-ink: #7a5a00;
+      --rose: #fde7ee;
+      --rose-ink: #b4234a;
+      --shadow: 0 2px 14px rgba(43, 36, 64, 0.06);
+    }
+
+    body {
+      background: var(--page);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
+    }
+
+    .luna-header {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin: -32px calc(50% - 50vw) 24px;
+      padding: 30px calc(50vw - 50%) 34px;
+      background: linear-gradient(135deg, #cfc4f0 0%, #e9d5f0 45%, #ffd9c4 100%);
+      border-radius: 0 0 28px 28px;
+    }
+
+    .luna-moon {
+      width: 54px;
+      height: 54px;
+      flex: none;
+      filter: drop-shadow(0 0 12px rgba(255, 248, 236, 0.9));
+    }
+
+    .luna-header h1 {
+      font-family: "Fraunces", Georgia, serif;
+      font-variation-settings: "SOFT" 100, "opsz" 72;
+      font-weight: 600;
+      font-size: 40px;
+      letter-spacing: -0.5px;
+      color: #3b2f63;
+      line-height: 1;
+    }
+
+    .luna-header .subtitle {
+      color: #4f456e;
+      margin: 6px 0 0;
+    }
+
+    .card {
+      background: var(--card);
+      border-radius: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    h2, h3 { color: var(--ink); }
+
+    .small, .metric-label, .voice-help, .chart-empty, .grams-label,
+    .streak-note, .quick-add-title, .trend { color: var(--ink-soft); }
+
+    input, textarea, select {
+      border-color: #ddd6ee;
+      color: var(--ink);
+    }
+
+    input:focus, textarea:focus, select:focus {
+      outline: 3px solid #d9d0f5;
+      border-color: var(--violet);
+    }
+
+    button {
+      background: var(--violet);
+      color: #fff;
+    }
+
+    button:focus-visible {
+      outline: 3px solid #b9abeb;
+      outline-offset: 2px;
+    }
+
+    .secondary-button, .range-button, .chip {
+      background: var(--violet-soft);
+      color: #4a3d85;
+    }
+
+    .range-button.active, .chip.active {
+      background: var(--violet);
+      color: #fff;
+    }
+
+    .voice-button { background: #4a3d85; }
+    .voice-button.recording { background: var(--rose-ink); }
+
+    .status { background: var(--violet-soft); color: #3b2f63; }
+
+    .remove-button, .delete-confirm { color: var(--rose-ink); background: none; }
+    .link-button { background: none; color: var(--ink-soft); }
+
+    .metric, .insight-tile, .target-item, .recommendation-summary, .day-row.empty {
+      background: #faf8fe;
+      border-color: var(--line);
+    }
+
+    .workout-row, .preview-row, .preview-total, .day-entries, .chart-card,
+    .day-row, .quick-checkin, .profile-form { border-color: var(--line); }
+
+    .entry-line { border-bottom-color: #f4f1fa; }
+
+    /* Sentence-case labels instead of all caps */
+    .preview-meal, .entry-tag {
+      text-transform: none;
+      letter-spacing: 0;
+      font-size: 13px;
+      color: var(--violet);
+    }
+
+    .quick-chip { background: var(--peach); color: var(--peach-ink); }
+
+    /* Today card: each metric in its own colour */
+    .target-item.tone-peach { background: #fff6ef; border-color: #fbe3d2; }
+    .target-item.tone-mint  { background: #f1faf6; border-color: #d4efe3; }
+    .target-item.tone-sky   { background: #f1f7fd; border-color: #d6e8f7; }
+    .target-item.tone-butter{ background: #fffaea; border-color: #f6e9b8; }
+
+    .progress { background: rgba(43, 36, 64, 0.07); }
+    .progress-fill { background: var(--violet); }
+    .tone-peach .progress-fill { background: var(--peach-bar); }
+    .tone-mint  .progress-fill { background: var(--mint-bar); }
+    .tone-sky   .progress-fill { background: var(--sky-bar); }
+    .progress-fill.over { background: #e58a8a; }
+
+    .streak-count { background: var(--peach); color: var(--peach-ink); }
+
+    .match-tag { background: var(--mint); color: var(--mint-ink); }
+    .estimate-tag { background: var(--butter); color: var(--butter-ink); }
+
+    .insight-win   { background: var(--mint); }
+    .insight-watch { background: var(--butter); }
+    .insight-try   { background: var(--sky); }
+
+    .duplicate-note, .missed-banner {
+      background: var(--butter);
+      border-color: #f3e2a2;
+      color: var(--butter-ink);
+    }
+
+    .notice { background: var(--violet-soft); border-color: #ddd6f3; }
+
+    .unsaved-bar { background: #3b2f63; }
+    .unsaved-bar button { background: #ffd9c4; color: #3b2f63; }
+
+    /* Update banner */
+    .update-banner {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 10px 16px;
+      background: var(--mint);
+      color: var(--mint-ink);
+      font-weight: 600;
+      font-size: 15px;
+      text-align: center;
+    }
+
+    .update-banner button {
+      background: var(--mint-ink);
+      color: #fff;
+      padding: 8px 14px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      * { scroll-behavior: auto !important; }
+    }
+</style>
 
 </head>
 
 
 <body>
 
+<div id="updateBanner" class="update-banner" style="display:none;" role="status">
+  <span>✨ Luna has been updated.</span>
+  <button type="button" onclick="location.reload()">Refresh</button>
+</div>
+
 <div class="container">
 
-  <h1>Luna</h1>
-
-  <div class="subtitle">
-    Talk to Luna and track your health patterns.
-  </div>
+  <header class="luna-header">
+    <svg class="luna-moon" viewBox="0 0 64 64" aria-hidden="true">
+      <defs>
+        <mask id="crescent">
+          <rect width="64" height="64" fill="white"/>
+          <circle cx="42" cy="24" r="22" fill="black"/>
+        </mask>
+      </defs>
+      <circle cx="30" cy="32" r="24" fill="#fff8ec" mask="url(#crescent)"/>
+    </svg>
+    <div>
+      <h1>Luna</h1>
+      <div class="subtitle">Talk to Luna and track your food, workouts and wellness.</div>
+    </div>
+  </header>
 
 
   <!-- TODAY VS TARGETS -->
@@ -3175,9 +3393,44 @@
   }
 
 
+  // Pastel chart colours: violet, peach, mint, sky, rose, butter.
+  const CHART_COLOURS = [
+    ["#8f7fd1", "rgba(143,127,209,0.35)"],
+    ["#f0955a", "rgba(245,165,111,0.4)"],
+    ["#3fae86", "rgba(88,192,154,0.38)"],
+    ["#4f9bd6", "rgba(111,177,227,0.38)"],
+    ["#d9668a", "rgba(232,140,168,0.38)"],
+    ["#d6a91f", "rgba(242,205,94,0.45)"]
+  ];
+
+  function applyChartColours(config) {
+
+    if (window.Chart && Chart.defaults) {
+      Chart.defaults.color = "#6c6482";
+      Chart.defaults.borderColor = "rgba(43,36,64,0.08)";
+      Chart.defaults.font.family = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    }
+
+    const datasets = (config && config.data && config.data.datasets) || [];
+
+    datasets.forEach(function(dataset, index) {
+      const colour = CHART_COLOURS[index % CHART_COLOURS.length];
+      if (!dataset.borderColor) dataset.borderColor = colour[0];
+      if (!dataset.backgroundColor) dataset.backgroundColor = colour[1];
+      if (config.type === "bar" && dataset.borderRadius === undefined) dataset.borderRadius = 6;
+      if (config.type === "line" && dataset.tension === undefined) dataset.tension = 0.3;
+    });
+
+    return config;
+
+  }
+
+
   function makeChart(name, canvasId, config) {
 
     destroyChart(name);
+
+    applyChartColours(config);
 
     charts[name] = new Chart(byId(canvasId), config);
 
@@ -3943,14 +4196,24 @@
   }
 
 
+  function metricTone(label) {
+    if (/calor/i.test(label)) return "tone-peach";
+    if (/protein/i.test(label)) return "tone-mint";
+    if (/step|water/i.test(label)) return "tone-sky";
+    return "";
+  }
+
+
   function progressItem(label, value, target, unit, options = {}) {
+
+    const tone = metricTone(label);
 
     const valueText = formatNumber(Math.round(value)) + (unit ? " " + unit : "");
 
     if (!target) {
 
       return `
-        <div class="target-item">
+        <div class="target-item ${tone}">
           <div class="metric-label">${label}</div>
           <div class="target-numbers">${valueText}</div>
           <div class="small target-note">${options.emptyNote || ""}</div>
@@ -3974,7 +4237,7 @@
     }
 
     return `
-      <div class="target-item">
+      <div class="target-item ${tone}">
         <div class="metric-label">${label}</div>
         <div class="target-numbers">
           ${formatNumber(Math.round(value))}
@@ -4310,7 +4573,7 @@
       : "No workout logged yet";
 
     return `
-      <div class="target-item">
+      <div class="target-item tone-butter">
         <div class="metric-label">Burned in workouts</div>
         <div class="target-numbers">${rows.length ? "~" + formatNumber(burned) : "0"} <span class="small">kcal</span></div>
         <div class="small target-note">${note}</div>
@@ -4973,6 +5236,47 @@
 
   }
 
+
+
+  /*
+   * ---------------------------------------------
+   * "LUNA HAS BEEN UPDATED" BANNER
+   * Remembers which version this page was opened with, checks every
+   * 2 minutes and whenever the person comes back to the app, and shows
+   * a Refresh banner at the top once a new version is live.
+   * ---------------------------------------------
+   */
+
+  let loadedVersion = null;
+
+  async function checkForUpdate() {
+
+    try {
+
+      const response = await fetch("/api/version", { cache: "no-store" });
+      if (!response.ok) return;
+
+      const data = await response.json();
+      if (!data || !data.version) return;
+
+      if (loadedVersion === null) {
+        loadedVersion = data.version;
+      } else if (data.version !== loadedVersion) {
+        byId("updateBanner").style.display = "flex";
+      }
+
+    } catch (error) {
+      // Offline or busy: try again at the next check.
+    }
+
+  }
+
+  checkForUpdate();
+  setInterval(checkForUpdate, 2 * 60 * 1000);
+
+  document.addEventListener("visibilitychange", function() {
+    if (document.visibilityState === "visible") checkForUpdate();
+  });
 </script>
 
 <div id="unsavedBar" class="unsaved-bar" style="display:none;">
