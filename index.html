@@ -12,6 +12,16 @@
 
   <title>Luna</title>
 
+  <!-- Add to home screen -->
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#cfc4f0">
+  <link rel="icon" type="image/png" href="/icons/favicon-64.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Luna">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,600,100&display=swap" rel="stylesheet">
@@ -986,6 +996,38 @@
     @media (prefers-reduced-motion: reduce) {
       * { scroll-behavior: auto !important; }
     }
+
+    .report-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .report-done {
+      margin-top: 14px;
+      background: var(--mint);
+      color: var(--mint-ink);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-weight: 600;
+    }
+
+    .install-tip {
+      align-items: center;
+      gap: 12px;
+      background: var(--card);
+      border-radius: 18px;
+      box-shadow: var(--shadow);
+      padding: 12px 14px;
+      margin-bottom: 20px;
+    }
+
+    .install-tip img { border-radius: 11px; flex: none; }
+    .install-text { flex: 1; min-width: 0; }
+    .install-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+    .install-actions button { padding: 8px 14px; }
 </style>
 
 </head>
@@ -1015,6 +1057,18 @@
       <div class="subtitle">Talk to Luna and track your food, workouts and wellness.</div>
     </div>
   </header>
+
+  <div id="installTip" class="install-tip" style="display:none;">
+    <img src="/icons/icon-192.png" alt="" width="44" height="44">
+    <div class="install-text">
+      <strong>Add Luna to your home screen</strong>
+      <div class="small" id="installHow"></div>
+    </div>
+    <div class="install-actions">
+      <button type="button" id="installButton" style="display:none;" onclick="installLuna()">Add</button>
+      <button type="button" class="link-button" onclick="dismissInstallTip()" aria-label="Hide this tip">Not now</button>
+    </div>
+  </div>
 
 
   <!-- TODAY VS TARGETS -->
@@ -1546,6 +1600,39 @@
     </div>
 
   </div>
+
+
+  <!-- REPORT A PROBLEM -->
+
+  <section class="card report-card" id="reportCard">
+
+    <div class="report-head">
+      <div>
+        <h2 style="margin-bottom:4px;">Something not working?</h2>
+        <div class="small">Tell us what happened. Luna attaches what's on your screen so we can fix it faster.</div>
+      </div>
+      <button type="button" class="secondary-button" id="reportToggle" onclick="toggleReport()">Report a problem</button>
+    </div>
+
+    <div id="reportForm" style="display:none;">
+      <label for="reportMessage" style="margin-top:14px;">What went wrong?</label>
+      <textarea
+        id="reportMessage"
+        maxlength="2000"
+        placeholder="e.g. I logged 2 idlis but the calories look too high"
+        style="min-height:100px;"
+      ></textarea>
+      <div class="top-actions">
+        <button type="button" id="reportSend" onclick="sendReport()">Send report</button>
+        <button type="button" class="secondary-button" onclick="toggleReport()">Cancel</button>
+      </div>
+    </div>
+
+    <div id="reportDone" class="report-done" style="display:none;">
+      Thanks, your report was sent.
+    </div>
+
+  </section>
 
 </div>
 
@@ -5277,6 +5364,178 @@
   document.addEventListener("visibilitychange", function() {
     if (document.visibilityState === "visible") checkForUpdate();
   });
+
+
+  /*
+   * ---------------------------------------------
+   * REPORT A PROBLEM
+   * Saves the person's note plus what was on screen (their entry text,
+   * the check card, the last message) to the Feedback tab.
+   * ---------------------------------------------
+   */
+
+  function toggleReport() {
+
+    const form = byId("reportForm");
+    const open = form.style.display === "none";
+
+    form.style.display = open ? "block" : "none";
+    byId("reportToggle").style.display = open ? "none" : "inline-block";
+    byId("reportDone").style.display = "none";
+
+    if (open) byId("reportMessage").focus();
+
+  }
+
+
+  function reportContext() {
+
+    const context = {
+      time: new Date().toString(),
+      version: loadedVersion,
+      userId: byId("userId").value.trim(),
+      selectedDate: getEntryDate(),
+      lastMessage: byId("status").textContent.trim(),
+      textInBox: byId("note").value.trim().substring(0, 600),
+      screen: window.innerWidth + "x" + window.innerHeight,
+      browser: navigator.userAgent
+    };
+
+    if (pendingEntry) {
+      context.checkCard = {
+        foods: pendingEntry.foods.map(f => `${f.meal_type || ""} ${f.food_item} ${f.quantity_grams}g ${f.calories}kcal ${f.protein}g protein`.trim()),
+        workouts: pendingEntry.workouts.map(w => `${w.exercise} ${w.duration_mins || 0}min ${w.estimated_workout_calories}kcal`),
+        checkins: pendingEntry.wellness.length
+      };
+    }
+
+    const saved = byId("results").style.display !== "none" ? byId("resultContent").innerText.substring(0, 1200) : "";
+
+    if (saved) context.cardOnScreen = saved;
+
+    return JSON.stringify(context, null, 1);
+
+  }
+
+
+  async function sendReport() {
+
+    const message = byId("reportMessage").value.trim();
+    const button = byId("reportSend");
+
+    if (!message) {
+      byId("reportMessage").focus();
+      return;
+    }
+
+    button.disabled = true;
+    button.textContent = "Sending...";
+
+    try {
+
+      const response = await fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: byId("userId").value.trim(),
+          message: message,
+          context: reportContext()
+        })
+      });
+
+      const data = await readJson(response);
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || "Couldn't send that right now.");
+      }
+
+      byId("reportMessage").value = "";
+      byId("reportForm").style.display = "none";
+      byId("reportToggle").style.display = "inline-block";
+      byId("reportDone").style.display = "block";
+
+    } catch (error) {
+
+      showStatus(error.message || "Couldn't send that right now.");
+
+    } finally {
+
+      button.disabled = false;
+      button.textContent = "Send report";
+
+    }
+
+  }
+
+
+  /*
+   * ---------------------------------------------
+   * ADD TO HOME SCREEN
+   * A one-time tip with the right steps for the phone. Android
+   * Chrome may offer a direct "Add" button; iPhone needs Share →
+   * Add to Home Screen. Hidden once Luna is opened from the icon.
+   * ---------------------------------------------
+   */
+
+  let installPrompt = null;
+
+  function isInstalled() {
+    return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+  }
+
+  function installTipDismissed() {
+    try { return localStorage.getItem("luna.installTipDismissed") === "1"; } catch (e) { return false; }
+  }
+
+  function showInstallTip() {
+
+    if (isInstalled() || installTipDismissed()) return;
+
+    const ua = navigator.userAgent;
+    const isIOS = /iPhone|iPad|iPod/.test(ua);
+    const isAndroid = /Android/.test(ua);
+
+    let how = "";
+
+    if (installPrompt) {
+      how = "Opens like an app, straight from your home screen.";
+      byId("installButton").style.display = "inline-block";
+    } else if (isIOS) {
+      how = "In Safari, tap the Share button (square with an arrow), then \"Add to Home Screen\".";
+    } else if (isAndroid) {
+      how = "In Chrome, tap the ⋮ menu (top right), then \"Add to Home screen\".";
+    } else {
+      return; // Laptops: no tip.
+    }
+
+    byId("installHow").textContent = how;
+    byId("installTip").style.display = "flex";
+
+  }
+
+  function dismissInstallTip() {
+    try { localStorage.setItem("luna.installTipDismissed", "1"); } catch (e) {}
+    byId("installTip").style.display = "none";
+  }
+
+  async function installLuna() {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    try { await installPrompt.userChoice; } catch (e) {}
+    installPrompt = null;
+    dismissInstallTip();
+  }
+
+  window.addEventListener("beforeinstallprompt", function(event) {
+    event.preventDefault();
+    installPrompt = event;
+    showInstallTip();
+  });
+
+  window.addEventListener("appinstalled", dismissInstallTip);
+
+  // Give the page a moment, so the tip doesn't jump in during loading.
+  setTimeout(showInstallTip, 2500);
 </script>
 
 <div id="unsavedBar" class="unsaved-bar" style="display:none;">

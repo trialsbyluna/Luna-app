@@ -97,6 +97,10 @@ function doPost(e) {
       return saveProfile(spreadsheet, data.userId || "", data.profile || {});
     }
 
+    if (data.action === "feedback") {
+      return saveFeedback(spreadsheet, data);
+    }
+
     const sheets = getLunaSheets(spreadsheet);
 
     if (sheets.error) {
@@ -108,6 +112,10 @@ function doPost(e) {
 
     if (data.action === "deleteEntry") {
       return deleteEntry(spreadsheet, sheets, data);
+    }
+
+    if (data.action === "admin") {
+      return getAdminData(spreadsheet, sheets, data.days);
     }
 
     if (data.action === "dashboard") {
@@ -431,6 +439,136 @@ function getSheetRows(sheet, userId, timezone, cutoff) {
   }
 
   return rows;
+
+}
+
+
+/*
+ * FEEDBACK ("Report a problem" in the app)
+ * Saved to a "Feedback" tab, created the first time it's needed.
+ */
+const FEEDBACK_SHEET_NAME = "Feedback";
+const FEEDBACK_HEADERS = ["Timestamp", "User Id", "Message", "Context", "Status"];
+
+function getFeedbackSheet(spreadsheet, create) {
+
+  let sheet = spreadsheet.getSheetByName(FEEDBACK_SHEET_NAME);
+
+  if (!sheet && create) {
+    sheet = spreadsheet.insertSheet(FEEDBACK_SHEET_NAME);
+    sheet.getRange(1, 1, 1, FEEDBACK_HEADERS.length).setValues([FEEDBACK_HEADERS]);
+    sheet.setFrozenRows(1);
+  }
+
+  return sheet;
+
+}
+
+function saveFeedback(spreadsheet, data) {
+
+  const message = String(data.message || "").trim().substring(0, 2000);
+
+  if (!message) {
+    return jsonResponse({ success: false, error: "Please describe the problem." });
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+
+  try {
+
+    const sheet = getFeedbackSheet(spreadsheet, true);
+
+    sheet.appendRow([
+      new Date(),
+      String(data.userId || "").trim().substring(0, 100),
+      message,
+      String(data.context || "").substring(0, 5000),
+      "New"
+    ]);
+
+  } finally {
+    lock.releaseLock();
+  }
+
+  return jsonResponse({ success: true });
+
+}
+
+
+/*
+ * ADMIN
+ * Everyone's entries from the last N days, people's names from the
+ * profile tab, and recent feedback. Only the app's admin page asks for
+ * this, and it checks its own passcode first.
+ */
+function getAdminData(spreadsheet, sheets, days) {
+
+  const timezone = spreadsheet.getSpreadsheetTimeZone();
+
+  const windowDays = Math.min(Math.max(Number(days) || 120, 7), 400);
+
+  const cutoff = Utilities.formatDate(
+    new Date(Date.now() - windowDays * 24 * 60 * 60 * 1000),
+    timezone,
+    "yyyy-MM-dd"
+  );
+
+  const people = [];
+
+  try {
+
+    const table = readProfileTable(spreadsheet, false);
+
+    if (table && table.columns.userId !== -1) {
+      table.values.slice(1).forEach(function(row) {
+        const userId = String(row[table.columns.userId] || "").trim();
+        if (!userId) return;
+        people.push({
+          userId: userId,
+          name: String(cell(table, row, "name") || "").trim()
+        });
+      });
+    }
+
+  } catch (error) {
+    // Admin page still works without names.
+  }
+
+  let feedback = [];
+
+  const feedbackSheet = getFeedbackSheet(spreadsheet, false);
+
+  if (feedbackSheet && feedbackSheet.getLastRow() > 1) {
+
+    const first = Math.max(2, feedbackSheet.getLastRow() - 99);
+    const values = feedbackSheet
+      .getRange(first, 1, feedbackSheet.getLastRow() - first + 1, FEEDBACK_HEADERS.length)
+      .getValues();
+
+    feedback = values.reverse().map(function(row) {
+      return {
+        time: row[0] instanceof Date
+          ? Utilities.formatDate(row[0], timezone, "yyyy-MM-dd HH:mm")
+          : String(row[0]),
+        userId: String(row[1] || ""),
+        message: String(row[2] || ""),
+        context: String(row[3] || ""),
+        status: String(row[4] || "")
+      };
+    });
+
+  }
+
+  return jsonResponse({
+    success: true,
+    today: Utilities.formatDate(new Date(), timezone, "yyyy-MM-dd"),
+    people: people,
+    foods: getSheetRows(sheets.food, "", timezone, cutoff),
+    workouts: getSheetRows(sheets.workout, "", timezone, cutoff),
+    wellness: getSheetRows(sheets.wellness, "", timezone, cutoff),
+    feedback: feedback
+  });
 
 }
 

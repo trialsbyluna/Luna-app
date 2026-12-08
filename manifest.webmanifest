@@ -1,0 +1,15 @@
+{
+  "name": "Luna",
+  "short_name": "Luna",
+  "description": "Track your food, workouts and wellness by typing or speaking.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f3f0fa",
+  "theme_color": "#cfc4f0",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

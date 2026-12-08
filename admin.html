@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Luna admin</title>
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,600,100&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --page: #f3f0fa;
+      --card: #ffffff;
+      --ink: #2b2440;
+      --ink-soft: #6c6482;
+      --line: #ebe6f5;
+      --violet: #6b5ba8;
+      --violet-soft: #ece8f8;
+      --peach: #ffe7d6;
+      --peach-ink: #a4501e;
+      --mint: #ddf3ea;
+      --mint-ink: #1f7a5a;
+      --sky: #ddeefb;
+      --sky-ink: #2c6a9a;
+      --butter: #fff4cc;
+      --butter-ink: #7a5a00;
+      --rose: #fde7ee;
+      --rose-ink: #b4234a;
+      --shadow: 0 2px 14px rgba(43, 36, 64, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--page);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
+      line-height: 1.45;
+    }
+
+    .container {
+      width: min(1000px, 92%);
+      margin: 0 auto;
+      padding: 0 0 60px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin: 0 calc(50% - 50vw) 24px;
+      padding: 26px calc(50vw - 50%) 28px;
+      background: linear-gradient(135deg, #cfc4f0 0%, #e9d5f0 45%, #ffd9c4 100%);
+      border-radius: 0 0 28px 28px;
+    }
+
+    h1 {
+      margin: 0;
+      font-family: "Fraunces", Georgia, serif;
+      font-variation-settings: "SOFT" 100, "opsz" 72;
+      font-weight: 600;
+      font-size: 34px;
+      color: #3b2f63;
+    }
+
+    .header-note { color: #4f456e; margin-top: 4px; }
+
+    h2 { margin: 0 0 4px; font-size: 20px; }
+
+    .card {
+      background: var(--card);
+      border-radius: 20px;
+      box-shadow: var(--shadow);
+      padding: 22px;
+      margin-bottom: 20px;
+    }
+
+    .small { color: var(--ink-soft); font-size: 14px; }
+
+    button {
+      font: inherit;
+      font-weight: 600;
+      border: 0;
+      border-radius: 10px;
+      padding: 10px 16px;
+      background: var(--violet);
+      color: #fff;
+      cursor: pointer;
+    }
+
+    button.secondary { background: rgba(255,255,255,0.7); color: #3b2f63; }
+
+    button:focus-visible, input:focus-visible {
+      outline: 3px solid #b9abeb;
+      outline-offset: 2px;
+    }
+
+    input {
+      font: inherit;
+      width: 100%;
+      max-width: 320px;
+      border: 1px solid #ddd6ee;
+      border-radius: 10px;
+      padding: 12px;
+      margin: 8px 0 12px;
+      color: var(--ink);
+    }
+
+    .tiles {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+    }
+
+    .tile {
+      border-radius: 16px;
+      padding: 14px 16px;
+    }
+
+    .tile .value { font-size: 30px; font-weight: 700; line-height: 1.1; margin: 4px 0; }
+    .tile.violet { background: var(--violet-soft); }
+    .tile.mint { background: var(--mint); }
+    .tile.sky { background: var(--sky); }
+    .tile.peach { background: var(--peach); }
+
+    .retention {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .retention .big { font-size: 34px; font-weight: 700; }
+
+    .bars {
+      display: grid;
+      grid-template-columns: repeat(14, 1fr);
+      gap: 6px;
+      align-items: end;
+      height: 140px;
+      margin-top: 16px;
+    }
+
+    .bar {
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: center;
+      height: 100%;
+      font-size: 12px;
+      color: var(--ink-soft);
+    }
+
+    .bar .fill {
+      width: 100%;
+      border-radius: 8px 8px 4px 4px;
+      background: #b7aae6;
+      min-height: 3px;
+    }
+
+    .bar.is-today .fill { background: var(--violet); }
+    .bar .count { margin-bottom: 4px; font-weight: 600; color: var(--ink); }
+    .bar .day { margin-top: 6px; white-space: nowrap; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 15px; }
+    th { text-align: left; font-size: 13px; color: var(--ink-soft); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+    td { padding: 12px 10px; border-bottom: 1px solid #f4f1fa; vertical-align: top; }
+    tr:last-child td { border-bottom: 0; }
+    .table-wrap { overflow-x: auto; }
+
+    .pill {
+      display: inline-block;
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .pill.today { background: var(--mint); color: var(--mint-ink); }
+    .pill.yesterday { background: var(--butter); color: var(--butter-ink); }
+    .pill.inactive { background: var(--rose); color: var(--rose-ink); }
+
+    .nudge-list { margin: 12px 0 0; padding: 0; list-style: none; }
+    .nudge-list li {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 0;
+      border-bottom: 1px solid #f4f1fa;
+    }
+    .nudge-list li:last-child { border-bottom: 0; }
+
+    .feedback-item { padding: 12px 0; border-bottom: 1px solid #f4f1fa; }
+    .feedback-item:last-child { border-bottom: 0; }
+    .feedback-message { white-space: pre-wrap; margin: 4px 0; }
+
+    details summary { cursor: pointer; color: var(--violet); font-size: 14px; }
+    pre { white-space: pre-wrap; word-break: break-word; background: #faf8fe; border-radius: 10px; padding: 10px; font-size: 12px; }
+
+    .error { background: var(--rose); color: var(--rose-ink); border-radius: 12px; padding: 12px 14px; }
+    .empty { color: var(--ink-soft); padding: 8px 0; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+
+  <header>
+    <div>
+      <h1>Luna admin</h1>
+      <div class="header-note" id="headerNote">Who's logging, who needs a nudge, and what people report.</div>
+    </div>
+    <div id="headerActions" style="display:none;">
+      <button type="button" class="secondary" onclick="load()">Refresh</button>
+      <button type="button" class="secondary" onclick="signOut()">Sign out</button>
+    </div>
+  </header>
+
+  <section class="card" id="loginCard" style="display:none;">
+    <h2>Enter your admin passcode</h2>
+    <div class="small">The passcode you set as ADMIN_PASSCODE in Vercel.</div>
+    <form onsubmit="signIn(event)">
+      <label for="passcode" class="small" style="display:block;margin-top:12px;">Passcode</label>
+      <input id="passcode" type="password" autocomplete="current-password" required>
+      <div><button type="submit">Open admin</button></div>
+    </form>
+    <div id="loginError" class="error" style="display:none;margin-top:12px;"></div>
+  </section>
+
+  <div id="content" style="display:none;"></div>
+
+</div>
+
+<script>
+
+  const KEY = "luna.adminPasscode";
+
+  function esc(text) {
+    return String(text ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  }
+
+  function getPasscode() {
+    try { return sessionStorage.getItem(KEY) || ""; } catch (e) { return ""; }
+  }
+
+  function setPasscode(value) {
+    try { value ? sessionStorage.setItem(KEY, value) : sessionStorage.removeItem(KEY); } catch (e) {}
+  }
+
+  function shortDate(key) {
+    if (!key) return "";
+    const d = new Date(key + "T00:00:00Z");
+    return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+  }
+
+  function weekday(key) {
+    const d = new Date(key + "T00:00:00Z");
+    return d.toLocaleDateString("en-IN", { weekday: "short", timeZone: "UTC" }).slice(0, 2);
+  }
+
+  function personName(user) {
+    return user.name ? `${esc(user.name)} <span class="small">(${esc(user.userId)})</span>` : esc(user.userId);
+  }
+
+  function lastSeen(user) {
+    if (user.daysSinceLast === 0) return "Today";
+    if (user.daysSinceLast === 1) return "Yesterday";
+    return user.daysSinceLast + " days ago";
+  }
+
+  function signIn(event) {
+    event.preventDefault();
+    setPasscode(document.getElementById("passcode").value);
+    load();
+  }
+
+  function signOut() {
+    setPasscode("");
+    document.getElementById("content").style.display = "none";
+    document.getElementById("headerActions").style.display = "none";
+    document.getElementById("loginCard").style.display = "block";
+  }
+
+  async function load() {
+
+    const passcode = getPasscode();
+    const content = document.getElementById("content");
+    const loginCard = document.getElementById("loginCard");
+    const loginError = document.getElementById("loginError");
+
+    if (!passcode) {
+      loginCard.style.display = "block";
+      return;
+    }
+
+    loginError.style.display = "none";
+    content.style.display = "block";
+    content.innerHTML = `<section class="card"><div class="empty">Loading everyone's activity...</div></section>`;
+
+    try {
+
+      const response = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ passcode: passcode })
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (response.status === 401) {
+        setPasscode("");
+        content.style.display = "none";
+        loginCard.style.display = "block";
+        loginError.textContent = "That passcode didn't match. Try again.";
+        loginError.style.display = "block";
+        return;
+      }
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || "Couldn't load admin data.");
+      }
+
+      loginCard.style.display = "none";
+      document.getElementById("headerActions").style.display = "flex";
+      document.getElementById("headerActions").style.gap = "8px";
+      render(data);
+
+    } catch (error) {
+      content.innerHTML = `<section class="card"><div class="error">${esc(error.message)}</div></section>`;
+    }
+
+  }
+
+  function retentionText(r, label) {
+    if (!r.of) {
+      return `<div class="small">${label}</div><div class="big">–</div><div class="small">Nobody started long enough ago yet.</div>`;
+    }
+    return `
+      <div class="small">${label}</div>
+      <div class="big">${r.percent}%</div>
+      <div class="small">${r.kept} of ${r.of} people who started at least ${label.includes("2") ? "14" : "7"} days ago logged again after that.</div>
+    `;
+  }
+
+  function render(data) {
+
+    const t = data.totals;
+    const max = Math.max(1, ...data.daily.map(d => d.people));
+
+    document.getElementById("headerNote").textContent =
+      "Updated " + new Date().toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) + " · last 120 days";
+
+    const nudge = data.users.filter(user => !user.loggedToday && user.daysSinceLast <= 7);
+
+    let html = `
+      <section class="card">
+        <h2>Today</h2>
+        <div class="tiles" style="margin-top:12px;">
+          <div class="tile mint"><div class="small">Logged today</div><div class="value">${t.loggedToday}</div><div class="small">of ${t.people} people</div></div>
+          <div class="tile sky"><div class="small">Active this week</div><div class="value">${t.active7}</div><div class="small">logged in the last 7 days</div></div>
+          <div class="tile peach"><div class="small">New this week</div><div class="value">${t.newThisWeek}</div><div class="small">first entry in the last 7 days</div></div>
+          <div class="tile violet"><div class="small">Everyone</div><div class="value">${t.people}</div><div class="small">has logged at least once</div></div>
+        </div>
+
+        <div class="retention">
+          <div class="tile violet">${retentionText(data.retention.week1, "Still logging after 1 week")}</div>
+          <div class="tile violet">${retentionText(data.retention.week2, "Still logging after 2 weeks")}</div>
+        </div>
+
+        <h2 style="margin-top:22px;">People logging each day</h2>
+        <div class="small">Last 14 days</div>
+        <div class="bars" role="img" aria-label="People logging per day over the last 14 days">
+          ${data.daily.map(d => `
+            <div class="bar ${d.date === data.today ? "is-today" : ""}" title="${esc(shortDate(d.date))}: ${d.people} people">
+              <span class="count">${d.people || ""}</span>
+              <div class="fill" style="height:${Math.round((d.people / max) * 100)}%"></div>
+              <span class="day">${weekday(d.date)}</span>
+            </div>`).join("")}
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Nudge on WhatsApp</h2>
+        <div class="small">Haven't logged today, but were active this week. People who logged yesterday are first: their streak ends at midnight.</div>
+        ${nudge.length ? `<ul class="nudge-list">${nudge.map(user => `
+          <li>
+            <span>${personName(user)}</span>
+            <span class="small">${user.status === "yesterday" ? `🔥 ${user.streak}-day streak at risk` : "Last logged " + lastSeen(user).toLowerCase()}</span>
+          </li>`).join("")}</ul>` : `<div class="empty">Nobody to nudge right now. Everyone active this week has logged today.</div>`}
+      </section>
+
+      <section class="card">
+        <h2>Everyone</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Person</th><th>Status</th><th>Streak</th><th>Days logged (7d)</th><th>Last logged</th><th>Today</th><th>Started</th></tr></thead>
+            <tbody>
+              ${data.users.map(user => `
+                <tr>
+                  <td>${personName(user)}</td>
+                  <td><span class="pill ${user.status}">${user.status === "today" ? "Logged today" : user.status === "yesterday" ? "Not yet today" : "Inactive"}</span></td>
+                  <td>${user.streak ? "🔥 " + user.streak : "–"}</td>
+                  <td>${user.daysLogged7} of 7</td>
+                  <td>${lastSeen(user)}</td>
+                  <td class="small">${user.loggedToday ? [
+                      user.today.food ? `${user.today.food} food · ${user.today.calories.toLocaleString("en-IN")} kcal` : "",
+                      user.today.workouts ? `${user.today.workouts} workout` : "",
+                      user.today.checkins ? `${user.today.checkins} check-in` : ""
+                    ].filter(Boolean).join("<br>") : "–"}</td>
+                  <td class="small">${esc(shortDate(user.firstDate))}</td>
+                </tr>`).join("") || `<tr><td colspan="7" class="empty">No entries yet.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Reported problems</h2>
+        <div class="small">From the "Report a problem" button in Luna. Also saved in the Feedback tab of your sheet.</div>
+        ${data.feedback.length ? data.feedback.map(item => `
+          <div class="feedback-item">
+            <div class="small">${esc(item.time)} · ${esc(item.userId || "No User ID")}</div>
+            <div class="feedback-message">${esc(item.message)}</div>
+            ${item.context ? `<details><summary>What was on screen</summary><pre>${esc(item.context)}</pre></details>` : ""}
+          </div>`).join("") : `<div class="empty">No problems reported yet.</div>`}
+      </section>
+    `;
+
+    document.getElementById("content").innerHTML = html;
+
+  }
+
+  load();
+
+</script>
+
+</body>
+</html>
